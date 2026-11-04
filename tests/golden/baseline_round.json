@@ -1,0 +1,476 @@
+{
+  "meta": {
+    "fixture": "D:\\football-analyzer-master\\tests\\fixtures\\round_2026-11-05",
+    "fixture_sha256": "bc4368014df90b926858be790b914c200dbf536e50ebc3d14cdebacac45f25f3",
+    "weight_profile": "converged",
+    "budget": 100.0
+  },
+  "matches": [
+    {
+      "match_id": "2042516",
+      "match_date": "2026-11-05",
+      "match_num": "周三011",
+      "league": "欧冠",
+      "home_team": "斯拉维亚",
+      "away_team": "阿森纳",
+      "analysis_score": 0.625473900146,
+      "confidence": 0.519139884645,
+      "recommendation": "客胜",
+      "pick_type": "had",
+      "pick_odds": 1.11,
+      "scores": {
+        "odds_probability": 0.790768240541,
+        "market_efficiency": 0.611599014416
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.07314606225,
+          "d": 0.136085697209,
+          "a": 0.790768240541
+        },
+        "market_lean": {
+          "h": 0.52203616552,
+          "d": 0.543199079063,
+          "a": 0.434764755417
+        }
+      }
+    },
+    {
+      "match_id": "2042509",
+      "match_date": "2026-11-05",
+      "match_num": "周三004",
+      "league": "欧冠",
+      "home_team": "费内巴切",
+      "away_team": "利物浦",
+      "analysis_score": 0.559756445253,
+      "confidence": 0.455439184643,
+      "recommendation": "客胜",
+      "pick_type": "had",
+      "pick_odds": 1.26,
+      "scores": {
+        "odds_probability": 0.696304231387,
+        "market_efficiency": 0.608787942728
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.134975897161,
+          "d": 0.168719871452,
+          "a": 0.696304231387
+        },
+        "market_lean": {
+          "h": 0.538588150581,
+          "d": 0.538440269341,
+          "a": 0.422971580078
+        }
+      }
+    },
+    {
+      "match_id": "2042510",
+      "match_date": "2026-11-05",
+      "match_num": "周三005",
+      "league": "欧冠",
+      "home_team": "莱红牛",
+      "away_team": "曼城",
+      "analysis_score": 0.523779097455,
+      "confidence": 0.438503811613,
+      "recommendation": "客胜",
+      "pick_type": "had",
+      "pick_odds": 1.36,
+      "scores": {
+        "odds_probability": 0.645161290323,
+        "market_efficiency": 0.604161012393
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.172043010753,
+          "d": 0.182795698925,
+          "a": 0.645161290323
+        },
+        "market_lean": {
+          "h": 0.52661863073,
+          "d": 0.538452859084,
+          "a": 0.434928510186
+        }
+      }
+    },
+    {
+      "match_id": "2042513",
+      "match_date": "2026-11-05",
+      "match_num": "周三008",
+      "league": "欧冠",
+      "home_team": "多特蒙德",
+      "away_team": "贝蒂斯",
+      "analysis_score": 0.456581585336,
+      "confidence": 0.424970328422,
+      "recommendation": "主胜",
+      "pick_type": "had",
+      "pick_odds": 1.6,
+      "scores": {
+        "odds_probability": 0.54827222848,
+        "market_efficiency": 0.602893559077
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.54827222848,
+          "d": 0.222084953308,
+          "a": 0.229642818212
+        },
+        "market_lean": {
+          "h": 0.493892429786,
+          "d": 0.520474382563,
+          "a": 0.48563318765
+        }
+      }
+    },
+    {
+      "match_id": "2042515",
+      "match_date": "2026-11-05",
+      "match_num": "周三010",
+      "league": "欧冠",
+      "home_team": "朗斯",
+      "away_team": "科莫",
+      "analysis_score": 0.414426559771,
+      "confidence": 0.349267315433,
+      "recommendation": "让球主胜",
+      "pick_type": "hhad",
+      "pick_odds": 1.73,
+      "scores": {
+        "odds_probability": 0.487465181058,
+        "market_efficiency": 0.602236781469
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.278551532033,
+          "d": 0.233983286908,
+          "a": 0.487465181058
+        },
+        "market_lean": {
+          "h": 0.575063568471,
+          "d": 0.531730127765,
+          "a": 0.393206303764
+        }
+      }
+    },
+    {
+      "match_id": "2042511",
+      "match_date": "2026-11-05",
+      "match_num": "周三006",
+      "league": "欧冠",
+      "home_team": "波尔图",
+      "away_team": "那不勒斯",
+      "analysis_score": 0.400547493007,
+      "confidence": 0.411892242407,
+      "recommendation": "让球客胜",
+      "pick_type": "hhad",
+      "pick_odds": 1.67,
+      "scores": {
+        "odds_probability": 0.466907263002,
+        "market_efficiency": 0.604925115453
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.466907263002,
+          "d": 0.254430624476,
+          "a": 0.278662112522
+        },
+        "market_lean": {
+          "h": 0.523090264672,
+          "d": 0.506194061875,
+          "a": 0.470715673453
+        }
+      }
+    },
+    {
+      "match_id": "2042512",
+      "match_date": "2026-11-05",
+      "match_num": "周三007",
+      "league": "欧冠",
+      "home_team": "埃因霍温",
+      "away_team": "布鲁日",
+      "analysis_score": 0.393923809775,
+      "confidence": 0.435329983169,
+      "recommendation": "让球客胜",
+      "pick_type": "hhad",
+      "pick_odds": 1.65,
+      "scores": {
+        "odds_probability": 0.457273853463,
+        "market_efficiency": 0.605248487103
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.457273853463,
+          "d": 0.228043064584,
+          "a": 0.314683081953
+        },
+        "market_lean": {
+          "h": 0.500086439416,
+          "d": 0.501230944003,
+          "a": 0.498682616582
+        }
+      }
+    },
+    {
+      "match_id": "2042517",
+      "match_date": "2026-11-05",
+      "match_num": "周三012",
+      "league": "英冠",
+      "home_team": "布城",
+      "away_team": "伍尔弗",
+      "analysis_score": 0.301668208938,
+      "confidence": 0.266260541722,
+      "recommendation": "让球主胜",
+      "pick_type": "hhad",
+      "pick_odds": 1.72,
+      "scores": {
+        "odds_probability": 0.485507396726,
+        "market_efficiency": 0.596054286347
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.244102330021,
+          "d": 0.270390273254,
+          "a": 0.485507396726
+        },
+        "market_lean": {
+          "h": 0.581805836879,
+          "d": 0.505827759924,
+          "a": 0.412366403197
+        }
+      }
+    },
+    {
+      "match_id": "2042506",
+      "match_date": "2026-11-04",
+      "match_num": "周三001",
+      "league": "亚冠精英",
+      "home_team": "浦项制铁",
+      "away_team": "大阪钢巴",
+      "analysis_score": 0.275671622639,
+      "confidence": 0.321388906314,
+      "recommendation": "让球主胜",
+      "pick_type": "hhad",
+      "pick_odds": 1.58,
+      "scores": {
+        "odds_probability": 0.439051666294,
+        "market_efficiency": 0.569618310162
+      },
+      "directions": {
+        "odds_probability": {
+          "h": 0.29076269291,
+          "d": 0.270185640796,
+          "a": 0.439051666294
+        },
+        "market_lean": {
+          "h": 0.486673621802,
+          "d": 0.524320324747,
+          "a": 0.489006053451
+        }
+      }
+    }
+  ],
+  "tickets": [
+    {
+      "ticket_id": 1,
+      "name": "稳健2串1",
+      "reference": false,
+      "investment": 56.0,
+      "total_odds": 1.4,
+      "win_probability": 0.550615271935,
+      "expected_return": 78.0,
+      "legs": [
+        {
+          "match_id": "2042516",
+          "match_num": "周三011",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.11,
+          "odds_type": "had",
+          "probability": 0.790768240541,
+          "confidence": 0.519139884645
+        },
+        {
+          "match_id": "2042509",
+          "match_num": "周三004",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.26,
+          "odds_type": "had",
+          "probability": 0.696304231387,
+          "confidence": 0.455439184643
+        }
+      ]
+    },
+    {
+      "ticket_id": 2,
+      "name": "平衡3串1",
+      "reference": false,
+      "investment": 44.0,
+      "total_odds": 3.59,
+      "win_probability": 0.188160442298,
+      "expected_return": 158.0,
+      "legs": [
+        {
+          "match_id": "2042510",
+          "match_num": "周三005",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.36,
+          "odds_type": "had",
+          "probability": 0.645161290323,
+          "confidence": 0.438503811613
+        },
+        {
+          "match_id": "2042512",
+          "match_num": "周三007",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.65,
+          "odds_type": "hhad",
+          "probability": 0.531941379505,
+          "confidence": 0.435329983169
+        },
+        {
+          "match_id": "2042513",
+          "match_num": "周三008",
+          "pick": "h",
+          "pick_desc": "主胜",
+          "odds": 1.6,
+          "odds_type": "had",
+          "probability": 0.54827222848,
+          "confidence": 0.424970328422
+        }
+      ]
+    },
+    {
+      "ticket_id": 3,
+      "name": "激进4串1",
+      "reference": false,
+      "investment": 0.0,
+      "total_odds": 1.0,
+      "win_probability": 0.0,
+      "expected_return": 0.0,
+      "legs": []
+    },
+    {
+      "ticket_id": 4,
+      "name": "参考5串1",
+      "reference": true,
+      "investment": 0.0,
+      "total_odds": 5.02,
+      "win_probability": 0.103604013103,
+      "expected_return": 502.0,
+      "legs": [
+        {
+          "match_id": "2042516",
+          "match_num": "周三011",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.11,
+          "odds_type": "had",
+          "probability": 0.790768240541,
+          "confidence": 0.519139884645
+        },
+        {
+          "match_id": "2042509",
+          "match_num": "周三004",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.26,
+          "odds_type": "had",
+          "probability": 0.696304231387,
+          "confidence": 0.455439184643
+        },
+        {
+          "match_id": "2042510",
+          "match_num": "周三005",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.36,
+          "odds_type": "had",
+          "probability": 0.645161290323,
+          "confidence": 0.438503811613
+        },
+        {
+          "match_id": "2042512",
+          "match_num": "周三007",
+          "pick": "a",
+          "pick_desc": "客胜",
+          "odds": 1.65,
+          "odds_type": "hhad",
+          "probability": 0.531941379505,
+          "confidence": 0.435329983169
+        },
+        {
+          "match_id": "2042513",
+          "match_num": "周三008",
+          "pick": "h",
+          "pick_desc": "主胜",
+          "odds": 1.6,
+          "odds_type": "had",
+          "probability": 0.54827222848,
+          "confidence": 0.424970328422
+        }
+      ]
+    }
+  ],
+  "score_picks": [
+    {
+      "match_id": "2042516",
+      "match_num": "周三011",
+      "match_date": "2026-11-05",
+      "status": "ok",
+      "missing_reason": "",
+      "option_count": 3,
+      "expected_count": 31,
+      "options": [
+        {
+          "rank": 1,
+          "label": "0:2",
+          "odds": 6.0,
+          "probability": 0.37247706422
+        },
+        {
+          "rank": 2,
+          "label": "0:3",
+          "odds": 7.0,
+          "probability": 0.319266055046
+        },
+        {
+          "rank": 3,
+          "label": "0:1",
+          "odds": 7.25,
+          "probability": 0.308256880734
+        }
+      ]
+    },
+    {
+      "match_id": "2042509",
+      "match_num": "周三004",
+      "match_date": "2026-11-05",
+      "status": "ok",
+      "missing_reason": "",
+      "option_count": 3,
+      "expected_count": 31,
+      "options": [
+        {
+          "rank": 1,
+          "label": "1:2",
+          "odds": 6.7,
+          "probability": 0.401785714286
+        },
+        {
+          "rank": 2,
+          "label": "0:2",
+          "odds": 9.0,
+          "probability": 0.299107142857
+        },
+        {
+          "rank": 3,
+          "label": "1:3",
+          "odds": 9.0,
+          "probability": 0.299107142857
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "response": [
+    {"fixture": {"id": 1001, "date": "2026-10-25T14:00:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 49, "name": "Chelsea"}},
+     "goals": {"home": 2, "away": 0}},
+    {"fixture": {"id": 1002, "date": "2026-10-18T16:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 50, "name": "Manchester City"}},
+     "goals": {"home": 3, "away": 1}},
+    {"fixture": {"id": 1003, "date": "2026-10-04T13:00:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 47, "name": "Tottenham"}},
+     "goals": {"home": 1, "away": 1}},
+    {"fixture": {"id": 1004, "date": "2026-09-27T15:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 35, "name": "Bournemouth"}, "away": {"id": 42, "name": "Arsenal"}},
+     "goals": {"home": 2, "away": 0}},
+    {"fixture": {"id": 1005, "date": "2026-09-20T14:00:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 49, "name": "Chelsea"}},
+     "goals": {"home": 2, "away": 1}},
+    {"fixture": {"id": 1006, "date": "2026-09-13T15:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 51, "name": "Brighton"}, "away": {"id": 42, "name": "Arsenal"}},
+     "goals": {"home": 3, "away": 1}}
+  ]
+}

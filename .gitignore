@@ -1,0 +1,38 @@
+# === 运行产物（不入库） ===
+# 报告、截图、导出 PDF 等一次性产物
+reports/
+.screenshots/
+*.html
+*.png
+*.jpg
+*.jpeg
+*.pdf
+
+# 外部数据磁盘缓存与快照库（每轮运行都会变化，体积持续增长）
+cache/
+snapshots/
+
+# === Python ===
+__pycache__/
+*.py[cod]
+*.pyd
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# === 本地配置与凭据（严禁入库） ===
+.env
+.env.*
+*.local.json
+data/team_aliases_learned.json
+data/unavailable_sources*.bak.json
+
+# === 日志与编辑器 ===
+*.log
+.idea/
+.vscode/
+.DS_Store

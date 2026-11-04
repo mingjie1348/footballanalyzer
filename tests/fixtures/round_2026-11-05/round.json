@@ -1,0 +1,283 @@
+{
+  "fixture_schema": "p0-round-v1",
+  "source": [
+    "snapshots/2026-11-05.jsonl",
+    "snapshots/2026-11-04.jsonl"
+  ],
+  "source_note": "赔率/比分选项均直接取自这些比赛日的真实快照，未补值、未推断",
+  "dates": [
+    "2026-11-05",
+    "2026-11-04"
+  ],
+  "matches": [
+    {
+      "matchId": "2042516",
+      "matchNumStr": "周三011",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "斯拉维亚",
+      "awayTeamAbbName": "阿森纳",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 12.0,
+        "d": 6.45,
+        "a": 1.11
+      },
+      "crs": {
+        "s00s02": 6.0,
+        "s00s03": 7.0,
+        "s00s01": 7.25
+      },
+      "hhad": {
+        "h": 2.17,
+        "d": 3.98,
+        "a": 2.34,
+        "goalLine": "+2"
+      },
+      "externalOdds": {
+        "home": 11.26,
+        "draw": 6.01,
+        "away": 1.25
+      }
+    },
+    {
+      "matchId": "2042509",
+      "matchNumStr": "周三004",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "费内巴切",
+      "awayTeamAbbName": "利物浦",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "01:45:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 6.5,
+        "d": 5.2,
+        "a": 1.26
+      },
+      "crs": {
+        "s01s02": 6.7,
+        "s00s02": 9.0,
+        "s01s03": 9.0
+      },
+      "hhad": {
+        "h": 3.0,
+        "d": 3.95,
+        "a": 1.81,
+        "goalLine": "+1"
+      },
+      "externalOdds": {
+        "home": 6.14,
+        "draw": 5.04,
+        "away": 1.44
+      }
+    },
+    {
+      "matchId": "2042512",
+      "matchNumStr": "周三007",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "埃因霍温",
+      "awayTeamAbbName": "布鲁日",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 1.92,
+        "d": 3.85,
+        "a": 2.79
+      },
+      "crs": {},
+      "hhad": {
+        "h": 3.57,
+        "d": 3.95,
+        "a": 1.65,
+        "goalLine": "-1"
+      },
+      "externalOdds": {
+        "home": 2.06,
+        "draw": 4.12,
+        "away": 3.0
+      }
+    },
+    {
+      "matchId": "2042511",
+      "matchNumStr": "周三006",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "波尔图",
+      "awayTeamAbbName": "那不勒斯",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 1.88,
+        "d": 3.45,
+        "a": 3.15
+      },
+      "crs": {},
+      "hhad": {
+        "h": 3.8,
+        "d": 3.6,
+        "a": 1.67,
+        "goalLine": "-1"
+      },
+      "externalOdds": {
+        "home": 1.97,
+        "draw": 3.66,
+        "away": 3.57
+      }
+    },
+    {
+      "matchId": "2042515",
+      "matchNumStr": "周三010",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "朗斯",
+      "awayTeamAbbName": "科莫",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 3.15,
+        "d": 3.75,
+        "a": 1.8
+      },
+      "crs": {},
+      "hhad": {
+        "h": 1.73,
+        "d": 3.8,
+        "a": 3.35,
+        "goalLine": "+1"
+      },
+      "externalOdds": {
+        "home": 2.98,
+        "draw": 3.77,
+        "away": 2.17
+      }
+    },
+    {
+      "matchId": "2042510",
+      "matchNumStr": "周三005",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "莱红牛",
+      "awayTeamAbbName": "曼城",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 5.1,
+        "d": 4.8,
+        "a": 1.36
+      },
+      "crs": {},
+      "hhad": {
+        "h": 2.51,
+        "d": 3.95,
+        "a": 2.05,
+        "goalLine": "+1"
+      },
+      "externalOdds": {
+        "home": 5.09,
+        "draw": 4.67,
+        "away": 1.54
+      }
+    },
+    {
+      "matchId": "2042513",
+      "matchNumStr": "周三008",
+      "leagueAbbName": "欧冠",
+      "homeTeamAbbName": "多特蒙德",
+      "awayTeamAbbName": "贝蒂斯",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 1.6,
+        "d": 3.95,
+        "a": 3.82
+      },
+      "crs": {},
+      "hhad": {
+        "h": 2.77,
+        "d": 3.6,
+        "a": 2.0,
+        "goalLine": "-1"
+      },
+      "externalOdds": {
+        "home": 1.73,
+        "draw": 4.06,
+        "away": 4.24
+      }
+    },
+    {
+      "matchId": "2042517",
+      "matchNumStr": "周三012",
+      "leagueAbbName": "英冠",
+      "homeTeamAbbName": "布城",
+      "awayTeamAbbName": "伍尔弗",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-05",
+      "matchTime": "04:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 3.6,
+        "d": 3.25,
+        "a": 1.81
+      },
+      "crs": {},
+      "hhad": {
+        "h": 1.72,
+        "d": 3.45,
+        "a": 3.75,
+        "goalLine": "+1"
+      },
+      "externalOdds": {
+        "home": 3.27,
+        "draw": 3.41,
+        "away": 2.11
+      }
+    },
+    {
+      "matchId": "2042506",
+      "matchNumStr": "周三001",
+      "leagueAbbName": "亚冠精英",
+      "homeTeamAbbName": "浦项制铁",
+      "awayTeamAbbName": "大阪钢巴",
+      "homeRank": "",
+      "awayRank": "",
+      "matchDate": "2026-11-04",
+      "matchTime": "18:00:00",
+      "matchStatus": "Selling",
+      "had": {
+        "h": 3.02,
+        "d": 3.25,
+        "a": 2.0
+      },
+      "crs": {},
+      "hhad": {
+        "h": 1.58,
+        "d": 3.7,
+        "a": 4.25,
+        "goalLine": "+1"
+      },
+      "externalOdds": {
+        "home": 3.22,
+        "draw": 3.24,
+        "away": 2.11
+      }
+    }
+  ]
+}

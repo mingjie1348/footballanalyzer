@@ -1,0 +1,19 @@
+{
+  "response": [
+    {"fixture": {"id": 2001, "date": "2026-03-15T16:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 49, "name": "Chelsea"}},
+     "goals": {"home": 2, "away": 0}},
+    {"fixture": {"id": 2002, "date": "2025-11-30T16:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 49, "name": "Chelsea"}, "away": {"id": 42, "name": "Arsenal"}},
+     "goals": {"home": 1, "away": 2}},
+    {"fixture": {"id": 2003, "date": "2025-04-20T15:00:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 49, "name": "Chelsea"}},
+     "goals": {"home": 0, "away": 1}},
+    {"fixture": {"id": 2004, "date": "2024-12-08T16:30:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 49, "name": "Chelsea"}, "away": {"id": 42, "name": "Arsenal"}},
+     "goals": {"home": 1, "away": 2}},
+    {"fixture": {"id": 2005, "date": "2024-04-23T19:00:00+00:00", "status": {"short": "FT"}},
+     "teams": {"home": {"id": 42, "name": "Arsenal"}, "away": {"id": 49, "name": "Chelsea"}},
+     "goals": {"home": 2, "away": 2}}
+  ]
+}

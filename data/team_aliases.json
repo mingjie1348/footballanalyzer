@@ -1,0 +1,1990 @@
+{
+  "leagues": {
+    "英超": {
+      "football_data": "PL",
+      "api_football": 39
+    },
+    "英冠": {
+      "football_data": "ELC",
+      "api_football": 40
+    },
+    "西甲": {
+      "football_data": "PD",
+      "api_football": 140
+    },
+    "德甲": {
+      "football_data": "BL1",
+      "api_football": 78
+    },
+    "德乙": {
+      "football_data": "BL2",
+      "api_football": 79
+    },
+    "意甲": {
+      "football_data": "SA",
+      "api_football": 135
+    },
+    "意乙": {
+      "football_data": "SB",
+      "api_football": 136
+    },
+    "法甲": {
+      "football_data": "FL1",
+      "api_football": 61
+    },
+    "法乙": {
+      "football_data": "FL2",
+      "api_football": 62
+    },
+    "荷甲": {
+      "football_data": "DED",
+      "api_football": 88
+    },
+    "葡超": {
+      "football_data": "PPL",
+      "api_football": 94
+    },
+    "巴甲": {
+      "football_data": "BSA",
+      "api_football": 71
+    },
+    "欧冠": {
+      "football_data": "CL",
+      "api_football": 2
+    },
+    "欧联": {
+      "football_data": null,
+      "api_football": 3
+    },
+    "亚冠精英": {
+      "football_data": null,
+      "api_football": 17
+    },
+    "世界杯": {
+      "football_data": "WC",
+      "api_football": 1
+    },
+    "挪超": {
+      "football_data": null,
+      "api_football": 103
+    },
+    "芬超": {
+      "football_data": null,
+      "api_football": 244
+    },
+    "瑞超": {
+      "football_data": null,
+      "api_football": 113
+    },
+    "丹超": {
+      "football_data": null,
+      "api_football": 119
+    },
+    "韩职": {
+      "football_data": null,
+      "api_football": 292
+    },
+    "日职": {
+      "football_data": null,
+      "api_football": 98
+    },
+    "中超": {
+      "football_data": null,
+      "api_football": 169
+    },
+    "澳超": {
+      "football_data": null,
+      "api_football": 188
+    },
+    "美职": {
+      "football_data": null,
+      "api_football": 253
+    }
+  },
+  "teams": {
+    "英超": {
+      "阿森纳": [
+        "Arsenal"
+      ],
+      "阿斯顿维拉": [
+        "Aston Villa"
+      ],
+      "维拉": [
+        "Aston Villa"
+      ],
+      "伯恩茅斯": [
+        "AFC Bournemouth",
+        "Bournemouth"
+      ],
+      "布伦特福德": [
+        "Brentford"
+      ],
+      "布伦特": [
+        "Brentford"
+      ],
+      "布莱顿": [
+        "Brighton & Hove Albion",
+        "Brighton"
+      ],
+      "切尔西": [
+        "Chelsea"
+      ],
+      "水晶宫": [
+        "Crystal Palace"
+      ],
+      "埃弗顿": [
+        "Everton"
+      ],
+      "富勒姆": [
+        "Fulham"
+      ],
+      "利物浦": [
+        "Liverpool"
+      ],
+      "曼城": [
+        "Manchester City",
+        "Man City"
+      ],
+      "曼联": [
+        "Manchester United",
+        "Man United"
+      ],
+      "纽卡斯尔": [
+        "Newcastle United",
+        "Newcastle"
+      ],
+      "诺丁汉森林": [
+        "Nottingham Forest"
+      ],
+      "诺丁汉": [
+        "Nottingham Forest"
+      ],
+      "热刺": [
+        "Tottenham Hotspur",
+        "Tottenham"
+      ],
+      "西汉姆联": [
+        "West Ham United",
+        "West Ham"
+      ],
+      "狼队": [
+        "Wolverhampton Wanderers",
+        "Wolves"
+      ],
+      "利兹联": [
+        "Leeds United",
+        "Leeds"
+      ],
+      "伯恩利": [
+        "Burnley"
+      ],
+      "桑德兰": [
+        "Sunderland"
+      ],
+      "伊普斯": [
+        "Ipswich Town",
+        "Ipswich"
+      ],
+      "伊普斯维奇": [
+        "Ipswich Town",
+        "Ipswich"
+      ],
+      "考文垂": [
+        "Coventry City",
+        "Coventry"
+      ],
+      "赫尔城": [
+        "Hull City",
+        "Hull"
+      ]
+    },
+    "英冠": {
+      "伯明翰": [
+        "Birmingham City",
+        "Birmingham"
+      ],
+      "布莱克本": [
+        "Blackburn Rovers",
+        "Blackburn"
+      ],
+      "布里斯托尔城": [
+        "Bristol City"
+      ],
+      "考文垂": [
+        "Coventry City",
+        "Coventry"
+      ],
+      "德比郡": [
+        "Derby County",
+        "Derby"
+      ],
+      "赫尔城": [
+        "Hull City",
+        "Hull"
+      ],
+      "伊普斯维奇": [
+        "Ipswich Town",
+        "Ipswich"
+      ],
+      "伊普斯": [
+        "Ipswich Town",
+        "Ipswich"
+      ],
+      "莱斯特城": [
+        "Leicester City",
+        "Leicester"
+      ],
+      "米德尔斯堡": [
+        "Middlesbrough"
+      ],
+      "米尔沃尔": [
+        "Millwall"
+      ],
+      "诺维奇": [
+        "Norwich City",
+        "Norwich"
+      ],
+      "牛津联": [
+        "Oxford United",
+        "Oxford"
+      ],
+      "朴茨茅斯": [
+        "Portsmouth"
+      ],
+      "普雷斯顿": [
+        "Preston North End",
+        "Preston"
+      ],
+      "女王公园巡游者": [
+        "Queens Park Rangers",
+        "QPR"
+      ],
+      "谢菲尔德联": [
+        "Sheffield United",
+        "Sheffield Utd"
+      ],
+      "谢周三": [
+        "Sheffield Wednesday"
+      ],
+      "南安普顿": [
+        "Southampton"
+      ],
+      "斯托克城": [
+        "Stoke City",
+        "Stoke"
+      ],
+      "斯旺西": [
+        "Swansea City",
+        "Swansea"
+      ],
+      "沃特福德": [
+        "Watford"
+      ],
+      "西布罗姆维奇": [
+        "West Bromwich Albion",
+        "West Brom"
+      ],
+      "西布朗": [
+        "West Bromwich Albion",
+        "West Brom"
+      ],
+      "雷克瑟姆": [
+        "Wrexham"
+      ],
+      "普利茅斯": [
+        "Plymouth Argyle",
+        "Plymouth"
+      ],
+      "加的夫城": [
+        "Cardiff City",
+        "Cardiff"
+      ],
+      "卢顿": [
+        "Luton Town",
+        "Luton"
+      ],
+      "查尔顿": [
+        "Charlton Athletic",
+        "Charlton"
+      ],
+      "林肯城": [
+        "Lincoln City",
+        "Lincoln"
+      ]
+    },
+    "西甲": {
+      "皇马": [
+        "Real Madrid"
+      ],
+      "巴萨": [
+        "Barcelona",
+        "FC Barcelona"
+      ],
+      "马竞": [
+        "Atletico Madrid",
+        "Atlético Madrid",
+        "Atlético de Madrid",
+        "Atletico de Madrid",
+        "Club Atlético de Madrid"
+      ],
+      "贝蒂斯": [
+        "Real Betis",
+        "Betis",
+        "Real Betis Balompié"
+      ],
+      "塞维利亚": [
+        "Sevilla"
+      ],
+      "比利亚雷亚尔": [
+        "Villarreal"
+      ],
+      "皇家社会": [
+        "Real Sociedad",
+        "Real Sociedad de Fútbol"
+      ],
+      "毕尔巴鄂": [
+        "Athletic Club",
+        "Athletic Bilbao"
+      ],
+      "巴伦西亚": [
+        "Valencia"
+      ],
+      "赫塔费": [
+        "Getafe"
+      ],
+      "塞尔塔": [
+        "Celta Vigo",
+        "Celta",
+        "RC Celta de Vigo"
+      ],
+      "巴列卡诺": [
+        "Rayo Vallecano",
+        "Rayo Vallecano de Madrid"
+      ],
+      "奥萨苏纳": [
+        "Osasuna",
+        "CA Osasuna"
+      ],
+      "马略卡": [
+        "Mallorca",
+        "RCD Mallorca"
+      ],
+      "赫罗纳": [
+        "Girona"
+      ],
+      "阿拉维斯": [
+        "Alaves",
+        "Alavés",
+        "Deportivo Alavés"
+      ],
+      "西班牙人": [
+        "Espanyol",
+        "RCD Espanyol de Barcelona"
+      ],
+      "莱万特": [
+        "Levante",
+        "Levante UD"
+      ],
+      "埃尔切": [
+        "Elche"
+      ],
+      "皇家奥维耶多": [
+        "Real Oviedo",
+        "Oviedo"
+      ],
+      "拉科": [
+        "Deportivo La Coruña",
+        "Deportivo La Coruna",
+        "Deportivo",
+        "RC Deportivo La Coruña"
+      ],
+      "马拉加": [
+        "Málaga CF",
+        "Malaga",
+        "Málaga"
+      ],
+      "桑坦德竞技": [
+        "Real Racing Club de Santander",
+        "Racing Santander",
+        "Racing Club de Santander"
+      ]
+    },
+    "德甲": {
+      "拜仁": [
+        "Bayern Munich",
+        "Bayern München",
+        "Bayern"
+      ],
+      "多特蒙德": [
+        "Borussia Dortmund",
+        "Dortmund"
+      ],
+      "莱红牛": [
+        "RB Leipzig",
+        "Leipzig"
+      ],
+      "勒沃库森": [
+        "Bayer Leverkusen",
+        "Leverkusen",
+        "Bayer 04 Leverkusen"
+      ],
+      "法兰克福": [
+        "Eintracht Frankfurt",
+        "Frankfurt"
+      ],
+      "斯图加特": [
+        "VfB Stuttgart",
+        "Stuttgart"
+      ],
+      "门兴": [
+        "Borussia Monchengladbach",
+        "Borussia Mönchengladbach",
+        "Gladbach"
+      ],
+      "沃尔夫斯堡": [
+        "VfL Wolfsburg",
+        "Wolfsburg"
+      ],
+      "弗赖堡": [
+        "SC Freiburg",
+        "Freiburg"
+      ],
+      "霍芬海姆": [
+        "TSG Hoffenheim",
+        "Hoffenheim",
+        "TSG 1899 Hoffenheim"
+      ],
+      "美因茨": [
+        "Mainz 05",
+        "Mainz",
+        "1. FSV Mainz 05"
+      ],
+      "奥格斯堡": [
+        "FC Augsburg",
+        "Augsburg"
+      ],
+      "云达不莱梅": [
+        "Werder Bremen",
+        "Bremen",
+        "SV Werder Bremen"
+      ],
+      "不来梅": [
+        "Werder Bremen",
+        "Bremen",
+        "SV Werder Bremen"
+      ],
+      "柏林联合": [
+        "Union Berlin",
+        "1. FC Union Berlin"
+      ],
+      "汉堡": [
+        "Hamburger SV",
+        "Hamburg"
+      ],
+      "科隆": [
+        "FC Cologne",
+        "1. FC Köln",
+        "Koln"
+      ],
+      "圣保利": [
+        "FC St. Pauli",
+        "St Pauli"
+      ],
+      "海登海姆": [
+        "1. FC Heidenheim",
+        "Heidenheim"
+      ],
+      "沙尔克04": [
+        "FC Schalke 04",
+        "Schalke 04",
+        "Schalke"
+      ],
+      "帕德博恩": [
+        "SC Paderborn 07",
+        "Paderborn 07",
+        "Paderborn"
+      ],
+      "埃尔弗斯贝格": [
+        "SV 07 Elversberg",
+        "Elversberg"
+      ]
+    },
+    "德乙": {
+      "沙尔克04": [
+        "FC Schalke 04",
+        "Schalke 04",
+        "Schalke"
+      ],
+      "柏林赫塔": [
+        "Hertha BSC",
+        "Hertha Berlin",
+        "Hertha"
+      ],
+      "汉诺威96": [
+        "Hannover 96",
+        "Hannover"
+      ],
+      "卡尔斯鲁厄": [
+        "Karlsruher SC",
+        "Karlsruhe"
+      ],
+      "帕德博恩": [
+        "SC Paderborn 07",
+        "Paderborn 07",
+        "Paderborn"
+      ],
+      "菲尔特": [
+        "SpVgg Greuther Fürth",
+        "Greuther Fürth",
+        "Greuther Furth"
+      ],
+      "纽伦堡": [
+        "1. FC Nürnberg",
+        "Nürnberg",
+        "Nurnberg"
+      ],
+      "凯泽斯劳滕": [
+        "1. FC Kaiserslautern",
+        "Kaiserslautern"
+      ],
+      "杜塞尔多夫": [
+        "Fortuna Düsseldorf",
+        "Fortuna Dusseldorf",
+        "Düsseldorf"
+      ],
+      "马格德堡": [
+        "1. FC Magdeburg",
+        "Magdeburg"
+      ],
+      "埃尔弗斯贝格": [
+        "SV Elversberg",
+        "Elversberg"
+      ],
+      "波鸿": [
+        "VfL Bochum",
+        "Bochum"
+      ],
+      "基尔": [
+        "Holstein Kiel",
+        "Kiel"
+      ],
+      "不伦瑞克": [
+        "Eintracht Braunschweig",
+        "Braunschweig"
+      ],
+      "达姆施塔特": [
+        "SV Darmstadt 98",
+        "Darmstadt 98",
+        "Darmstadt"
+      ],
+      "德累斯顿": [
+        "Dynamo Dresden",
+        "Dresden"
+      ],
+      "比勒费尔德": [
+        "Arminia Bielefeld",
+        "Bielefeld"
+      ],
+      "乌尔姆": [
+        "SSV Ulm 1846",
+        "Ulm"
+      ]
+    },
+    "意甲": {
+      "尤文图斯": [
+        "Juventus",
+        "Juventus Turin"
+      ],
+      "AC米兰": [
+        "AC Milan",
+        "Milan"
+      ],
+      "国际米兰": [
+        "Inter",
+        "Internazionale",
+        "Inter Milan",
+        "FC Internazionale Milano"
+      ],
+      "那不勒斯": [
+        "Napoli",
+        "SSC Napoli"
+      ],
+      "罗马": [
+        "AS Roma",
+        "Roma"
+      ],
+      "拉齐奥": [
+        "Lazio",
+        "SS Lazio"
+      ],
+      "亚特兰大": [
+        "Atalanta",
+        "Atalanta BC"
+      ],
+      "佛罗伦萨": [
+        "Fiorentina",
+        "ACF Fiorentina"
+      ],
+      "博洛尼亚": [
+        "Bologna",
+        "Bologna FC 1909"
+      ],
+      "都灵": [
+        "Torino"
+      ],
+      "乌迪内斯": [
+        "Udinese"
+      ],
+      "热那亚": [
+        "Genoa",
+        "Genoa CFC"
+      ],
+      "卡利亚里": [
+        "Cagliari"
+      ],
+      "科莫": [
+        "Como",
+        "Como 1907"
+      ],
+      "维罗纳": [
+        "Hellas Verona",
+        "Verona"
+      ],
+      "莱切": [
+        "Lecce",
+        "US Lecce"
+      ],
+      "帕尔马": [
+        "Parma",
+        "Parma Calcio 1913"
+      ],
+      "威尼斯": [
+        "Venezia"
+      ],
+      "萨索洛": [
+        "Sassuolo",
+        "US Sassuolo Calcio"
+      ],
+      "比萨": [
+        "Pisa"
+      ],
+      "克雷莫纳": [
+        "Cremonese"
+      ],
+      "蒙扎": [
+        "AC Monza",
+        "Monza"
+      ],
+      "弗洛西诺": [
+        "Frosinone",
+        "Frosinone Calcio"
+      ],
+      "弗洛西诺内": [
+        "Frosinone",
+        "Frosinone Calcio"
+      ],
+      "恩波利": [
+        "Empoli",
+        "Empoli FC"
+      ]
+    },
+    "意乙": {
+      "蒙扎": [
+        "AC Monza",
+        "Monza"
+      ],
+      "恩波利": [
+        "Empoli",
+        "Empoli FC"
+      ],
+      "威尼斯": [
+        "Venezia"
+      ],
+      "桑普多利亚": [
+        "UC Sampdoria",
+        "Sampdoria"
+      ],
+      "萨勒尼塔纳": [
+        "US Salernitana 1919",
+        "Salernitana"
+      ],
+      "巴里": [
+        "SSC Bari",
+        "Bari"
+      ],
+      "巴勒莫": [
+        "Palermo FC",
+        "Palermo"
+      ],
+      "切塞纳": [
+        "Cesena FC",
+        "Cesena"
+      ],
+      "卡坦扎罗": [
+        "US Catanzaro",
+        "Catanzaro"
+      ],
+      "摩德纳": [
+        "Modena FC",
+        "Modena"
+      ],
+      "雷吉亚纳": [
+        "AC Reggiana 1919",
+        "Reggiana"
+      ],
+      "卡拉雷塞": [
+        "Carrarese Calcio",
+        "Carrarese"
+      ],
+      "南蒂罗尔": [
+        "FC Südtirol",
+        "Südtirol",
+        "Sudtirol"
+      ],
+      "曼托瓦": [
+        "Mantova 1911",
+        "Mantova"
+      ],
+      "奇塔代拉": [
+        "AS Cittadella",
+        "Cittadella"
+      ],
+      "弗罗西诺内": [
+        "Frosinone",
+        "Frosinone Calcio"
+      ],
+      "斯佩齐亚": [
+        "Spezia Calcio",
+        "Spezia"
+      ],
+      "科森扎": [
+        "Cosenza Calcio",
+        "Cosenza"
+      ],
+      "尤维斯塔比亚": [
+        "SS Juve Stabia",
+        "Juve Stabia"
+      ]
+    },
+    "法甲": {
+      "巴黎圣日耳曼": [
+        "Paris Saint-Germain",
+        "PSG",
+        "Paris SG"
+      ],
+      "巴黎圣曼": [
+        "Paris Saint-Germain",
+        "PSG",
+        "Paris SG"
+      ],
+      "马赛": [
+        "Marseille",
+        "Olympique Marseille",
+        "Olympique de Marseille"
+      ],
+      "摩纳哥": [
+        "Monaco",
+        "AS Monaco"
+      ],
+      "里昂": [
+        "Lyon",
+        "Olympique Lyonnais"
+      ],
+      "里尔": [
+        "Lille",
+        "Lille OSC"
+      ],
+      "尼斯": [
+        "Nice",
+        "OGC Nice"
+      ],
+      "朗斯": [
+        "Lens",
+        "RC Lens",
+        "Racing Club de Lens"
+      ],
+      "雷恩": [
+        "Rennes",
+        "Stade Rennais",
+        "Stade Rennais FC 1901"
+      ],
+      "斯特拉斯堡": [
+        "Strasbourg",
+        "RC Strasbourg Alsace"
+      ],
+      "图卢兹": [
+        "Toulouse"
+      ],
+      "南特": [
+        "Nantes"
+      ],
+      "欧塞尔": [
+        "Auxerre",
+        "AJ Auxerre"
+      ],
+      "布雷斯特": [
+        "Brest",
+        "Stade Brestois 29"
+      ],
+      "勒阿弗尔": [
+        "Le Havre",
+        "Le Havre AC"
+      ],
+      "昂热": [
+        "Angers",
+        "Angers SCO"
+      ],
+      "洛里昂": [
+        "Lorient"
+      ],
+      "梅斯": [
+        "Metz"
+      ],
+      "巴黎FC": [
+        "Paris FC"
+      ],
+      "特鲁瓦": [
+        "ES Troyes AC",
+        "Troyes"
+      ],
+      "勒芒": [
+        "Le Mans FC",
+        "Le Mans"
+      ]
+    },
+    "法乙": {
+      "圣埃蒂安": [
+        "AS Saint-Étienne",
+        "Saint-Étienne",
+        "Saint-Etienne"
+      ],
+      "蒙彼利埃": [
+        "Montpellier HSC",
+        "Montpellier"
+      ],
+      "阿雅克肖": [
+        "AC Ajaccio",
+        "Ajaccio"
+      ],
+      "亚眠": [
+        "Amiens SC",
+        "Amiens"
+      ],
+      "巴斯蒂亚": [
+        "SC Bastia",
+        "Bastia"
+      ],
+      "卡昂": [
+        "SM Caen",
+        "Caen"
+      ],
+      "克莱蒙": [
+        "Clermont Foot 63",
+        "Clermont Foot",
+        "Clermont"
+      ],
+      "敦刻尔克": [
+        "USL Dunkerque",
+        "Dunkerque"
+      ],
+      "格勒诺布尔": [
+        "Grenoble Foot 38",
+        "Grenoble"
+      ],
+      "甘冈": [
+        "En Avant Guingamp",
+        "Guingamp",
+        "EA Guingamp"
+      ],
+      "拉瓦勒": [
+        "Stade Lavallois",
+        "Laval"
+      ],
+      "南锡": [
+        "AS Nancy Lorraine",
+        "Nancy"
+      ],
+      "圣旺红星": [
+        "Red Star FC 93",
+        "Red Star FC",
+        "Red Star"
+      ],
+      "罗德兹": [
+        "Rodez AF",
+        "Rodez"
+      ],
+      "特鲁瓦": [
+        "ES Troyes AC",
+        "ESTAC Troyes",
+        "Troyes"
+      ],
+      "波城": [
+        "Pau FC",
+        "Pau"
+      ],
+      "阿纳西": [
+        "FC Annecy",
+        "Annecy"
+      ],
+      "马蒂格": [
+        "FC Martigues",
+        "Martigues"
+      ],
+      "布洛涅": [
+        "US Boulogne",
+        "Boulogne"
+      ],
+      "兰斯": [
+        "Stade de Reims",
+        "Reims"
+      ]
+    },
+    "荷甲": {
+      "阿贾克斯": [
+        "AFC Ajax",
+        "Ajax"
+      ],
+      "PSV埃因霍温": [
+        "PSV",
+        "PSV Eindhoven"
+      ],
+      "费耶诺德": [
+        "Feyenoord",
+        "Feyenoord Rotterdam"
+      ],
+      "阿尔克马尔": [
+        "AZ Alkmaar",
+        "AZ"
+      ],
+      "阿尔克马": [
+        "AZ Alkmaar",
+        "AZ"
+      ],
+      "特温特": [
+        "FC Twente",
+        "Twente"
+      ],
+      "乌德勒支": [
+        "FC Utrecht",
+        "Utrecht"
+      ],
+      "鹿特丹斯巴达": [
+        "Sparta Rotterdam"
+      ],
+      "鹿斯巴达": [
+        "Sparta Rotterdam"
+      ],
+      "海伦芬": [
+        "SC Heerenveen",
+        "Heerenveen"
+      ],
+      "格罗宁根": [
+        "FC Groningen",
+        "Groningen"
+      ],
+      "奈梅亨": [
+        "NEC Nijmegen",
+        "NEC"
+      ],
+      "前进之鹰": [
+        "Go Ahead Eagles"
+      ],
+      "赫拉克勒斯": [
+        "Heracles Almelo",
+        "Heracles"
+      ],
+      "兹沃勒": [
+        "PEC Zwolle",
+        "Zwolle"
+      ],
+      "福图纳锡塔德": [
+        "Fortuna Sittard"
+      ],
+      "布雷达": [
+        "NAC Breda"
+      ],
+      "SBV精英": [
+        "Excelsior",
+        "Excelsior Rotterdam",
+        "SBV Excelsior"
+      ],
+      "威廉二世": [
+        "Willem II"
+      ],
+      "瓦尔韦克": [
+        "RKC Waalwijk",
+        "RKC"
+      ],
+      "阿尔梅勒城": [
+        "Almere City FC",
+        "Almere City"
+      ],
+      "海牙": [
+        "ADO Den Haag"
+      ],
+      "福伦丹": [
+        "FC Volendam",
+        "Volendam"
+      ],
+      "特尔斯达": [
+        "SC Telstar",
+        "Telstar"
+      ]
+    },
+    "葡超": {
+      "本菲卡": [
+        "SL Benfica",
+        "Benfica"
+      ],
+      "波尔图": [
+        "FC Porto",
+        "Porto"
+      ],
+      "里斯本竞技": [
+        "Sporting CP",
+        "Sporting",
+        "Sporting Clube de Portugal"
+      ],
+      "布拉加": [
+        "SC Braga",
+        "Braga"
+      ],
+      "吉马良斯": [
+        "Vitória SC",
+        "Vitória Guimarães",
+        "Vitoria Guimaraes"
+      ],
+      "摩雷伦斯": [
+        "Moreirense FC",
+        "Moreirense"
+      ],
+      "法马利康": [
+        "FC Famalicão",
+        "Famalicão",
+        "Famalicao"
+      ],
+      "卡萨皮亚": [
+        "Casa Pia AC",
+        "Casa Pia"
+      ],
+      "埃斯托里尔": [
+        "GD Estoril Praia",
+        "Estoril"
+      ],
+      "吉维森特": [
+        "Gil Vicente FC",
+        "Gil Vicente"
+      ],
+      "阿罗卡": [
+        "FC Arouca",
+        "Arouca"
+      ],
+      "里奥阿维": [
+        "Rio Ave FC",
+        "Rio Ave"
+      ],
+      "圣克拉拉": [
+        "CD Santa Clara",
+        "Santa Clara"
+      ],
+      "博阿维斯塔": [
+        "Boavista FC",
+        "Boavista"
+      ],
+      "阿马多拉之星": [
+        "CF Estrela Amadora",
+        "Estrela Amadora"
+      ],
+      "葡萄牙国民": [
+        "CD Nacional",
+        "Nacional"
+      ],
+      "法伦斯": [
+        "SC Farense",
+        "Farense"
+      ],
+      "通德拉": [
+        "CD Tondela",
+        "Tondela"
+      ],
+      "阿尔维卡": [
+        "FC Alverca",
+        "Alverca"
+      ],
+      "维塞乌": [
+        "Académico de Viseu",
+        "Academico Viseu",
+        "Viseu"
+      ],
+      "AVS": [
+        "AVS Futebol SAD",
+        "AVS"
+      ]
+    },
+    "巴甲": {
+      "布拉干RB": [
+        "Red Bull Bragantino",
+        "RB Bragantino",
+        "Bragantino"
+      ],
+      "桑托斯": [
+        "Santos FC",
+        "Santos"
+      ],
+      "帕尔梅拉斯": [
+        "SE Palmeiras",
+        "Palmeiras"
+      ],
+      "弗拉门戈": [
+        "CR Flamengo",
+        "Flamengo"
+      ],
+      "科林蒂安": [
+        "SC Corinthians Paulista",
+        "Corinthians"
+      ],
+      "圣保罗": [
+        "São Paulo FC",
+        "São Paulo",
+        "Sao Paulo"
+      ],
+      "格雷米奥": [
+        "Grêmio FBPA",
+        "Grêmio",
+        "Gremio"
+      ],
+      "巴西国际": [
+        "SC Internacional",
+        "Internacional"
+      ],
+      "米内罗竞技": [
+        "Clube Atlético Mineiro",
+        "Atlético Mineiro",
+        "Atletico Mineiro"
+      ],
+      "米竞技": [
+        "Clube Atlético Mineiro",
+        "Atlético Mineiro",
+        "Atletico Mineiro"
+      ],
+      "弗鲁米嫩塞": [
+        "Fluminense FC",
+        "Fluminense"
+      ],
+      "博塔弗戈": [
+        "Botafogo FR",
+        "Botafogo"
+      ],
+      "瓦斯科达伽马": [
+        "CR Vasco da Gama",
+        "Vasco da Gama",
+        "Vasco"
+      ],
+      "克鲁塞罗": [
+        "Cruzeiro EC",
+        "Cruzeiro"
+      ],
+      "巴伊亚": [
+        "EC Bahia",
+        "Bahia"
+      ],
+      "福塔莱萨": [
+        "Fortaleza EC",
+        "Fortaleza"
+      ],
+      "塞阿拉": [
+        "Ceará SC",
+        "Ceará",
+        "Ceara"
+      ],
+      "尤文图德": [
+        "EC Juventude",
+        "Juventude"
+      ],
+      "维多利亚": [
+        "EC Vitória",
+        "Vitória",
+        "Vitoria"
+      ],
+      "累西腓体育": [
+        "Sport Club do Recife",
+        "Sport Recife"
+      ],
+      "米拉索尔": [
+        "Mirassol FC",
+        "Mirassol"
+      ]
+    },
+    "挪超": {
+      "罗森博格": [
+        "Rosenborg"
+      ],
+      "莫尔德": [
+        "Molde"
+      ],
+      "布兰": [
+        "Brann",
+        "SK Brann"
+      ],
+      "博德闪耀": [
+        "Bodo/Glimt",
+        "Bodø/Glimt"
+      ],
+      "维京": [
+        "Viking",
+        "Viking FK"
+      ],
+      "利勒斯特罗姆": [
+        "Lillestrom",
+        "Lillestrøm"
+      ],
+      "萨普斯堡": [
+        "Sarpsborg 08",
+        "Sarpsborg"
+      ],
+      "瓦勒伦加": [
+        "Valerenga",
+        "Vålerenga"
+      ],
+      "特罗姆瑟": [
+        "Tromso",
+        "Tromsø"
+      ],
+      "汉坎": [
+        "HamKam",
+        "HamKam Fotball"
+      ],
+      "克里斯蒂安松": [
+        "Kristiansund"
+      ],
+      "海于格松": [
+        "Haugesund"
+      ],
+      "奥德": [
+        "Odd",
+        "Odds BK"
+      ],
+      "斯特罗姆加斯特": [
+        "Stromsgodset",
+        "Strømsgodset"
+      ],
+      "桑德菲杰": [
+        "Sandefjord"
+      ],
+      "费德列斯达": [
+        "Fredrikstad"
+      ],
+      "腓特烈": [
+        "Fredrikstad"
+      ],
+      "KFUM奥斯陆": [
+        "KFUM Oslo",
+        "KFUM"
+      ]
+    },
+    "芬超": {
+      "赫尔辛基": [
+        "HJK",
+        "HJK Helsinki"
+      ],
+      "国际图尔库": [
+        "Inter Turku",
+        "FC Inter Turku"
+      ],
+      "国际图尔": [
+        "Inter Turku",
+        "FC Inter Turku"
+      ],
+      "拉赫蒂": [
+        "Lahti",
+        "FC Lahti"
+      ],
+      "哈卡": [
+        "Haka",
+        "FC Haka"
+      ],
+      "伊尔韦斯": [
+        "Ilves"
+      ],
+      "塞伊奈约基": [
+        "SJK",
+        "SJK Seinajoki"
+      ],
+      "瓦萨": [
+        "VPS",
+        "VPS Vaasa"
+      ],
+      "玛丽港": [
+        "Mariehamn",
+        "IFK Mariehamn"
+      ],
+      "库普斯": [
+        "KuPS",
+        "KuPS Kuopio"
+      ],
+      "格尼斯坦": [
+        "Gnistan",
+        "IF Gnistan"
+      ],
+      "赫尔火花": [
+        "Gnistan",
+        "IF Gnistan"
+      ],
+      "科特卡": [
+        "KTP",
+        "KTP Kotka"
+      ],
+      "雅罗": [
+        "Jaro",
+        "FF Jaro"
+      ]
+    },
+    "瑞超": {
+      "马尔默": [
+        "Malmo FF",
+        "Malmö FF"
+      ],
+      "哥德堡": [
+        "IFK Goteborg",
+        "IFK Göteborg"
+      ],
+      "佐加顿斯": [
+        "Djurgarden",
+        "Djurgårdens IF"
+      ],
+      "哈马比": [
+        "Hammarby",
+        "Hammarby IF"
+      ],
+      "索尔纳": [
+        "AIK",
+        "AIK Solna"
+      ],
+      "北雪平": [
+        "Norrkoping",
+        "IFK Norrköping"
+      ],
+      "埃尔夫斯堡": [
+        "Elfsborg",
+        "IF Elfsborg"
+      ],
+      "赫根": [
+        "Hacken",
+        "BK Häcken"
+      ],
+      "米亚尔比": [
+        "Mjallby",
+        "Mjällby AIF"
+      ],
+      "天狼星": [
+        "Sirius",
+        "IK Sirius"
+      ],
+      "代格福什": [
+        "Degerfors"
+      ],
+      "韦纳穆": [
+        "Varnamo",
+        "IFK Värnamo"
+      ],
+      "盖斯": [
+        "GAIS"
+      ],
+      "布洛马波卡纳": [
+        "Brommapojkarna",
+        "IF Brommapojkarna"
+      ],
+      "奥斯达": [
+        "Osters IF",
+        "Östers IF"
+      ],
+      "哈尔姆斯塔德": [
+        "Halmstad",
+        "Halmstads BK"
+      ]
+    },
+    "丹超": {
+      "哥本哈根": [
+        "FC Copenhagen",
+        "Copenhagen"
+      ],
+      "布隆德比": [
+        "Brondby",
+        "Brøndby IF"
+      ],
+      "中日德兰": [
+        "Midtjylland",
+        "FC Midtjylland"
+      ],
+      "奥胡斯": [
+        "Aarhus GF",
+        "AGF"
+      ],
+      "北西兰": [
+        "Nordsjaelland",
+        "FC Nordsjælland"
+      ],
+      "兰德斯": [
+        "Randers",
+        "Randers FC"
+      ],
+      "维堡": [
+        "Viborg",
+        "Viborg FF"
+      ],
+      "锡尔克堡": [
+        "Silkeborg",
+        "Silkeborg IF"
+      ],
+      "桑德捷斯基": [
+        "SonderjyskE",
+        "SønderjyskE"
+      ],
+      "弗雷德里西亚": [
+        "Fredericia",
+        "FC Fredericia"
+      ],
+      "瓦埃勒": [
+        "Vejle",
+        "Vejle BK"
+      ],
+      "埃斯比约": [
+        "Esbjerg",
+        "Esbjerg fB"
+      ]
+    },
+    "韩职": {
+      "蔚山现代": [
+        "Ulsan HD",
+        "Ulsan Hyundai",
+        "Ulsan"
+      ],
+      "全北现代": [
+        "Jeonbuk Motors",
+        "Jeonbuk Hyundai Motors",
+        "Jeonbuk"
+      ],
+      "首尔FC": [
+        "FC Seoul",
+        "Seoul"
+      ],
+      "浦项制铁": [
+        "Pohang Steelers",
+        "Pohang"
+      ],
+      "江原FC": [
+        "Gangwon FC",
+        "Gangwon"
+      ],
+      "大邱FC": [
+        "Daegu FC",
+        "Daegu"
+      ],
+      "仁川联": [
+        "Incheon United",
+        "Incheon"
+      ],
+      "光州FC": [
+        "Gwangju FC",
+        "Gwangju"
+      ],
+      "水原FC": [
+        "Suwon FC",
+        "Suwon"
+      ],
+      "济州联": [
+        "Jeju United",
+        "Jeju"
+      ],
+      "大田市民": [
+        "Daejeon Hana Citizen",
+        "Daejeon"
+      ],
+      "金泉尚武": [
+        "Gimcheon Sangmu",
+        "Gimcheon"
+      ]
+    },
+    "日职": {
+      "鹿岛鹿角": [
+        "Kashima Antlers",
+        "Kashima"
+      ],
+      "柏太阳神": [
+        "Kashiwa Reysol",
+        "Kashiwa"
+      ],
+      "神户胜利船": [
+        "Vissel Kobe",
+        "Kobe"
+      ],
+      "广岛三箭": [
+        "Sanfrecce Hiroshima",
+        "Hiroshima"
+      ],
+      "川崎前锋": [
+        "Kawasaki Frontale",
+        "Kawasaki"
+      ],
+      "浦和红钻": [
+        "Urawa Red Diamonds",
+        "Urawa"
+      ],
+      "横滨水手": [
+        "Yokohama F. Marinos",
+        "Yokohama Marinos"
+      ],
+      "大阪钢巴": [
+        "Gamba Osaka",
+        "Gamba"
+      ],
+      "大阪樱花": [
+        "Cerezo Osaka",
+        "Cerezo"
+      ],
+      "名古屋鲸八": [
+        "Nagoya Grampus",
+        "Nagoya"
+      ],
+      "东京FC": [
+        "FC Tokyo",
+        "Tokyo"
+      ],
+      "町田泽维亚": [
+        "Machida Zelvia",
+        "Machida"
+      ],
+      "町田泽维": [
+        "Machida Zelvia",
+        "Machida"
+      ],
+      "京都不死鸟": [
+        "Kyoto Sanga",
+        "Kyoto"
+      ],
+      "湘南海洋": [
+        "Shonan Bellmare",
+        "Shonan"
+      ],
+      "新潟天鹅": [
+        "Albirex Niigata",
+        "Niigata"
+      ],
+      "横滨FC": [
+        "Yokohama FC"
+      ],
+      "清水心跳": [
+        "Shimizu S-Pulse",
+        "Shimizu"
+      ],
+      "冈山绿雉": [
+        "Fagiano Okayama",
+        "Okayama"
+      ],
+      "福冈黄蜂": [
+        "Avispa Fukuoka",
+        "Fukuoka"
+      ],
+      "长崎航海": [
+        "V-Varen Nagasaki",
+        "Varen Nagasaki",
+        "Nagasaki"
+      ],
+      "东京绿茵": [
+        "Tokyo Verdy",
+        "Verdy"
+      ]
+    },
+    "中超": {
+      "上海海港": [
+        "Shanghai Port",
+        "Shanghai SIPG"
+      ],
+      "上海申花": [
+        "Shanghai Shenhua"
+      ],
+      "北京国安": [
+        "Beijing Guoan"
+      ],
+      "山东泰山": [
+        "Shandong Taishan",
+        "Shandong Luneng"
+      ],
+      "成都蓉城": [
+        "Chengdu Rongcheng"
+      ],
+      "天津津门虎": [
+        "Tianjin Jinmen Tiger",
+        "Tianjin Teda"
+      ],
+      "浙江队": [
+        "Zhejiang",
+        "Zhejiang FC"
+      ],
+      "浙江": [
+        "Zhejiang",
+        "Zhejiang FC"
+      ],
+      "河南队": [
+        "Henan",
+        "Henan Songshan Longmen"
+      ],
+      "河南": [
+        "Henan",
+        "Henan Songshan Longmen"
+      ],
+      "长春亚泰": [
+        "Changchun Yatai"
+      ],
+      "武汉三镇": [
+        "Wuhan Three Towns"
+      ],
+      "青岛西海岸": [
+        "Qingdao West Coast"
+      ],
+      "深圳新鹏城": [
+        "Shenzhen Peng City"
+      ],
+      "梅州客家": [
+        "Meizhou Hakka"
+      ],
+      "云南玉昆": [
+        "Yunnan Yukun"
+      ],
+      "大连英博": [
+        "Dalian Yingbo"
+      ],
+      "青岛海牛": [
+        "Qingdao Hainiu"
+      ]
+    },
+    "澳超": {
+      "墨尔本城": [
+        "Melbourne City"
+      ],
+      "墨尔本胜利": [
+        "Melbourne Victory"
+      ],
+      "悉尼FC": [
+        "Sydney FC",
+        "Sydney"
+      ],
+      "西悉尼": [
+        "Western Sydney Wanderers",
+        "Western Sydney"
+      ],
+      "阿德莱德联": [
+        "Adelaide United",
+        "Adelaide"
+      ],
+      "布里斯班狮吼": [
+        "Brisbane Roar"
+      ],
+      "中央海岸水手": [
+        "Central Coast Mariners"
+      ],
+      "惠灵顿凤凰": [
+        "Wellington Phoenix"
+      ],
+      "珀斯光荣": [
+        "Perth Glory"
+      ],
+      "麦克阿瑟": [
+        "Macarthur FC",
+        "Macarthur"
+      ],
+      "纽卡斯尔喷气机": [
+        "Newcastle Jets",
+        "Newcastle United Jets"
+      ],
+      "西部联": [
+        "Western United"
+      ],
+      "奥克兰FC": [
+        "Auckland FC"
+      ]
+    },
+    "美职": {
+      "亚特兰大联": [
+        "Atlanta United"
+      ],
+      "夏洛特": [
+        "Charlotte FC"
+      ],
+      "芝加哥火焰": [
+        "Chicago Fire"
+      ],
+      "辛辛那提": [
+        "FC Cincinnati"
+      ],
+      "哥伦布机员": [
+        "Columbus Crew"
+      ],
+      "华盛顿联": [
+        "DC United",
+        "D.C. United"
+      ],
+      "迈阿密国际": [
+        "Inter Miami",
+        "Inter Miami CF"
+      ],
+      "蒙特利尔冲击": [
+        "CF Montreal",
+        "Montreal Impact"
+      ],
+      "纳什维尔": [
+        "Nashville SC"
+      ],
+      "新英格兰革命": [
+        "New England Revolution"
+      ],
+      "纽约城": [
+        "New York City FC",
+        "NYCFC"
+      ],
+      "纽约红牛": [
+        "New York Red Bulls"
+      ],
+      "奥兰多城": [
+        "Orlando City"
+      ],
+      "费城联合": [
+        "Philadelphia Union"
+      ],
+      "多伦多FC": [
+        "Toronto FC"
+      ],
+      "奥斯汀FC": [
+        "Austin FC"
+      ],
+      "科罗拉多急流": [
+        "Colorado Rapids"
+      ],
+      "达拉斯FC": [
+        "FC Dallas"
+      ],
+      "休斯顿迪纳摩": [
+        "Houston Dynamo"
+      ],
+      "洛杉矶银河": [
+        "LA Galaxy"
+      ],
+      "洛杉矶FC": [
+        "Los Angeles FC",
+        "LAFC"
+      ],
+      "明尼苏达联": [
+        "Minnesota United"
+      ],
+      "波特兰伐木者": [
+        "Portland Timbers"
+      ],
+      "皇家盐湖城": [
+        "Real Salt Lake"
+      ],
+      "圣迭戈FC": [
+        "San Diego FC"
+      ],
+      "圣何塞地震": [
+        "San Jose Earthquakes"
+      ],
+      "西雅图海湾人": [
+        "Seattle Sounders"
+      ],
+      "堪萨斯城竞技": [
+        "Sporting Kansas City",
+        "Sporting KC"
+      ],
+      "圣路易斯城": [
+        "St. Louis City SC",
+        "St. Louis City"
+      ],
+      "温哥华白帽": [
+        "Vancouver Whitecaps"
+      ]
+    },
+    "欧冠": {
+      "布鲁日": [
+        "Club Brugge",
+        "Club Brugge KV"
+      ],
+      "安德莱赫特": [
+        "Anderlecht",
+        "RSC Anderlecht"
+      ],
+      "格拉斯哥流浪者": [
+        "Rangers",
+        "Rangers FC"
+      ],
+      "凯尔特人": [
+        "Celtic",
+        "Celtic FC"
+      ],
+      "加拉塔萨雷": [
+        "Galatasaray",
+        "Galatasaray SK"
+      ],
+      "费内巴切": [
+        "Fenerbahce",
+        "Fenerbahçe"
+      ],
+      "贝西克塔斯": [
+        "Besiktas",
+        "Beşiktaş"
+      ],
+      "奥林匹亚科斯": [
+        "Olympiacos"
+      ],
+      "塞萨洛尼基": [
+        "PAOK",
+        "PAOK FC"
+      ],
+      "布拉格斯拉维亚": [
+        "Slavia Prague",
+        "SK Slavia Praha"
+      ],
+      "布拉迪斯拉发": [
+        "ŠK Slovan Bratislava",
+        "Slovan Bratislava"
+      ],
+      "布拉迪斯": [
+        "ŠK Slovan Bratislava",
+        "Slovan Bratislava"
+      ],
+      "LASK林茨": [
+        "LASK Linz",
+        "LASK"
+      ],
+      "林茨": [
+        "LASK Linz",
+        "LASK"
+      ],
+      "萨巴赫": [
+        "Sabah FK",
+        "Sabah"
+      ],
+      "AEK雅典": [
+        "PAE AEK",
+        "AEK Athens",
+        "AEK"
+      ],
+      "布拉格斯巴达": [
+        "Sparta Prague",
+        "AC Sparta Praha"
+      ],
+      "萨尔茨堡": [
+        "Salzburg",
+        "RB Salzburg"
+      ],
+      "格拉茨风暴": [
+        "Sturm Graz",
+        "SK Sturm Graz"
+      ],
+      "贝尔格莱德红星": [
+        "Red Star Belgrade",
+        "Crvena Zvezda"
+      ],
+      "萨格勒布迪纳摩": [
+        "Dinamo Zagreb"
+      ],
+      "年轻人": [
+        "Young Boys",
+        "BSC Young Boys"
+      ],
+      "巴塞尔": [
+        "Basel",
+        "FC Basel"
+      ],
+      "顿涅茨克矿工": [
+        "Shakhtar Donetsk"
+      ],
+      "基辅迪纳摩": [
+        "Dynamo Kyiv",
+        "Dynamo Kiev"
+      ],
+      "费伦茨瓦罗斯": [
+        "Ferencvaros",
+        "Ferencváros"
+      ],
+      "特拉维夫马卡比": [
+        "Maccabi Tel Aviv"
+      ],
+      "布加勒斯特星": [
+        "FCSB",
+        "Steaua Bucharest"
+      ],
+      "卢多戈雷茨": [
+        "Ludogorets"
+      ],
+      "谢里夫": [
+        "Sheriff Tiraspol"
+      ]
+    },
+    "亚冠精英": {
+      "曼谷港务": [
+        "Port FC"
+      ],
+      "布里兰": [
+        "Buriram United"
+      ],
+      "武里南联": [
+        "Buriram United"
+      ]
+    },
+    "世界杯": {
+      "巴西": [
+        "Brazil"
+      ],
+      "阿根廷": [
+        "Argentina"
+      ],
+      "法国": [
+        "France"
+      ],
+      "德国": [
+        "Germany"
+      ],
+      "西班牙": [
+        "Spain"
+      ],
+      "英格兰": [
+        "England"
+      ],
+      "葡萄牙": [
+        "Portugal"
+      ],
+      "荷兰": [
+        "Netherlands"
+      ],
+      "意大利": [
+        "Italy"
+      ],
+      "克罗地亚": [
+        "Croatia"
+      ],
+      "乌拉圭": [
+        "Uruguay"
+      ],
+      "比利时": [
+        "Belgium"
+      ],
+      "美国": [
+        "USA",
+        "United States"
+      ],
+      "墨西哥": [
+        "Mexico"
+      ],
+      "日本": [
+        "Japan"
+      ],
+      "韩国": [
+        "South Korea",
+        "Korea Republic"
+      ],
+      "澳大利亚": [
+        "Australia"
+      ]
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "count": 6,
+  "matches": [
+    {"utcDate": "2026-10-25T14:00:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 63, "name": "Fulham"},
+     "score": {"winner": "HOME_TEAM", "fullTime": {"home": 2, "away": 0}}},
+    {"utcDate": "2026-10-18T16:30:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 65, "name": "Manchester City"},
+     "score": {"winner": "HOME_TEAM", "fullTime": {"home": 3, "away": 1}}},
+    {"utcDate": "2026-10-04T13:00:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 73, "name": "Tottenham Hotspur"},
+     "score": {"winner": "DRAW", "fullTime": {"home": 1, "away": 1}}},
+    {"utcDate": "2026-09-27T15:30:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 1044, "name": "AFC Bournemouth"}, "awayTeam": {"id": 57, "name": "Arsenal"},
+     "score": {"winner": "HOME_TEAM", "fullTime": {"home": 2, "away": 0}}},
+    {"utcDate": "2026-09-20T14:00:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 61, "name": "Chelsea"},
+     "score": {"winner": "HOME_TEAM", "fullTime": {"home": 2, "away": 1}}},
+    {"utcDate": "2026-09-13T15:30:00Z", "status": "FINISHED",
+     "homeTeam": {"id": 397, "name": "Brighton & Hove Albion"}, "awayTeam": {"id": 57, "name": "Arsenal"},
+     "score": {"winner": "HOME_TEAM", "fullTime": {"home": 3, "away": 1}}}
+  ]
+}
