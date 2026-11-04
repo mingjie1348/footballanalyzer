@@ -45,7 +45,7 @@ class HTMLReportGenerator:
 <style>{self._css()}</style></head>
 <body><div class="container">
 <h1>⚽ 竞彩足球策略分析</h1>
-<p class="subtitle">{r.report_date} | 总资金: {r.strategy.total_budget:.0f}元 | 三票正选 + 参考 5串1（不投入）</p>
+<p class="subtitle">{r.report_date} | 总资金: {r.strategy.total_budget:.0f}元 | 三注正选 + 参考 5串1（不投入）</p>
 <div class="strategy-desc"><strong>投资策略:</strong> 剔除强分歧后按综合置信度排序，三注正选依次取不重合场次：稳健 2串1（前 2 场，50%）、平衡 3串1（接下来 3 场，40%）、激进 4串1（再接下来 4 场，10%）；另出一注参考 5串1（取前 5 场，<strong>仅供推荐、不投入资金</strong>）。任一注剩余场次不足其腿数时不下注、不降级，并写明“需要 N 场、剩余 M 场”。<br>
 <strong>口径说明:</strong> <strong>综合置信度</strong> = 方向支持度加权 × 联赛稳定性 × 分歧惩罚，仅用于排序，不是概率；<strong>单腿去水概率</strong> = 所选市场三项赔率归一化后的概率。<br>
 <strong>胜率口径:</strong> 票面胜率为<strong>模型估计值</strong>（各腿单腿去水概率连乘），<strong>非历史命中率</strong>；快照库已支持赛果回填，未回填场次视为未知、不计入命中率统计。三注正选场次不重合，结果相互独立；参考 5串1 与正选可能重叠，仅作观察，不参与联合概率。</div>

@@ -310,7 +310,7 @@ EURO_ODDS_DIVERGENCE_STRONG = 0.05   # 强分歧阈值（同时用于“数据�
 EURO_ODDS_PENALTY_FACTOR = 3.0       # 综合置信度惩罚系数: 1 - 分歧*系数
 EURO_ODDS_PENALTY_FLOOR = 0.70       # 综合置信度最大折扣下限
 
-# 强分歧回避：开启后，达到 EURO_ODDS_DIVERGENCE_STRONG 的比赛不进入三票
+# 强分歧回避：开启后，达到 EURO_ODDS_DIVERGENCE_STRONG 的比赛不进入三注
 # 阈值沿用欧赔交叉校验的强分歧阈值，不另设标准
 STRONG_DIVERGENCE_AVOID = True
 
