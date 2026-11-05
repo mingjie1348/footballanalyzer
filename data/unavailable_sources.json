@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-10-31",
+  "updated": "2026-11-05",
   "note": "已知缺口清单：revisit_after 到期后系统会自动重新试探一次，成功即自动移除本条。",
   "leagues_without_source": [
     {
@@ -88,16 +88,14 @@
       "reason": "403 restricted：套餐不含该联赛",
       "confirmed": "2026-10-31",
       "revisit_after": "2026-11-30"
+    },
+    {
+      "league": "德乙",
+      "competition": "BL2",
+      "reason": "403 restricted：套餐不含该联赛",
+      "confirmed": "2026-11-05",
+      "revisit_after": "2026-12-05"
     }
   ],
-  "teams_missing": [
-    {
-      "league": "意甲",
-      "team": "威尼斯",
-      "competition": "SA",
-      "reason": "不在 fd 当前意甲球队索引",
-      "confirmed": "2026-10-31",
-      "revisit_after": "2026-12-01"
-    }
-  ]
+  "teams_missing": []
 }

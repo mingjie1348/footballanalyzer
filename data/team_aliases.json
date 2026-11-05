@@ -207,6 +207,14 @@
         "Blackburn Rovers",
         "Blackburn"
       ],
+      "博尔顿": [
+        "Bolton Wanderers FC",
+        "Bolton"
+      ],
+      "保顿": [
+        "Bolton Wanderers FC",
+        "Bolton"
+      ],
       "布里斯托尔城": [
         "Bristol City"
       ],
@@ -1135,6 +1143,10 @@
         "SE Palmeiras",
         "Palmeiras"
       ],
+      "帕梅拉斯": [
+        "SE Palmeiras",
+        "Palmeiras"
+      ],
       "弗拉门戈": [
         "CR Flamengo",
         "Flamengo"
@@ -1213,6 +1225,14 @@
       "米拉索尔": [
         "Mirassol FC",
         "Mirassol"
+      ],
+      "里莫": [
+        "Clube do Remo",
+        "Remo"
+      ],
+      "雷莫": [
+        "Clube do Remo",
+        "Remo"
       ]
     },
     "挪超": {
