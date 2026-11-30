@@ -134,7 +134,10 @@ class _StubFetcher(RealStatsFetcher):
         if provider == "football_data":
             return None
         if path == "/teams":
-            return {"response": [{"team": {"id": 42, "name": params.get("search", "")}}]}
+            return {"response": [{
+                "team": {"id": 42, "name": params.get("search", "")},
+                "league": {"id": params.get("league"), "season": params.get("season")},
+            }]}
         if path == "/fixtures":
             return load("api_fixtures.json")
         return None

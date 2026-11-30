@@ -275,18 +275,21 @@ ACTIVE_WEIGHT_PROFILE = (
 )
 ANALYSIS_WEIGHTS = _PROFILE_MAP[ACTIVE_WEIGHT_PROFILE]
 
-# 投注策略配置（strategy.py 直接读取）：三注正选（2/3/4串1，50%/40%/10%）
+# 投注策略配置（strategy.py 直接读取）：三注正选（2/3/4串1，60%/30%/10%）
 # + 一注参考 5串1（不分配资金）。任一票可用场次不足其腿数时不下注、不降级；
-# 正选票权重在可下注票之间重新归一化，实际投入合计始终等于总预算（按元取整）
+# 有可下注正选票时，权重在正选票之间重新归一化，实际投入合计等于总预算（按元取整）
 BETTING_CONFIG = {
     "total_budget": 100.0,
     "tickets": [
-        {"legs": 2, "weight": 0.50, "name": "稳健2串1", "risk_level": "低风险"},
-        {"legs": 3, "weight": 0.40, "name": "平衡3串1", "risk_level": "中风险"},
+        {"legs": 2, "weight": 0.60, "name": "稳健2串1", "risk_level": "低风险"},
+        {"legs": 3, "weight": 0.30, "name": "平衡3串1", "risk_level": "中风险"},
         {"legs": 4, "weight": 0.10, "name": "激进4串1", "risk_level": "高风险"},
     ],
     "reference_legs": 5,
 }
+BETTING_ALLOCATION_TEXT = " / ".join(
+    f"{ticket['weight']:.0%}" for ticket in BETTING_CONFIG["tickets"]
+)
 
 # 比分参考板块（独立于四注票：不占资金、不参与串关）
 # 从强分歧过滤后的有效场次里按综合置信度取前 N 场；每场给出去水概率最高的
@@ -294,6 +297,15 @@ BETTING_CONFIG = {
 SCORE_PICK_MATCHES = 2      # 最多推荐场次
 SCORE_PICK_TOP_N = 3        # 每场首选 + 备选选项数（Top1–Top3）
 SCORE_PICK_EXPECTED_OPTIONS = 31  # 竞彩比分玩法标准选项数（接口不全时按实际返回）
+
+# 混合过关参考组合（独立展示：投入 0 元、不占资金、不参与三注）
+# 规则：同一场比赛只能选 1 个玩法；横跨不同比赛；含比分玩法时官方最高 4 关
+MIXED_PARLAY_MIN_LEGS = 3          # 建议最少腿数；实际不足时降级并说明
+MIXED_PARLAY_MAX_LEGS = 4          # 含比分玩法时的官方关数上限
+MIXED_PARLAY_LEG_ODDS_MIN = 1.50   # 单腿赔率下限，避免组合过低
+MIXED_PARLAY_LEG_ODDS_MAX = 9.00   # 单腿赔率上限，避免单腿爆炸
+MIXED_PARLAY_TOTAL_ODDS_MIN = 8.00   # 组合赔率下限
+MIXED_PARLAY_TOTAL_ODDS_MAX = 60.00  # 组合赔率上限
 
 # 请求配置
 REQUEST_TIMEOUT = 15
@@ -339,6 +351,9 @@ REAL_STATS_TIMEOUT = 15
 REAL_STATS_RETRIES = 3
 REAL_STATS_RATE_LIMIT_PER_MIN = 10                 # 免费额度实测 10 次/分钟，不得调高
 API_FOOTBALL_DAILY_CAP = 100                       # API-Football 免费套餐约 100 次/天（单独记账）
+API_FOOTBALL_SPLIT_SEASON_LEAGUES = {39, 40, 140, 78, 79, 135, 136, 61, 62,
+                                    88, 94, 2, 3, 17, 119, 188}
+API_FOOTBALL_SPLIT_SEASON_START_MONTH = 7          # 跨年联赛默认 7 月开启新赛季，赛季字段取起始年
 REAL_STATS_FORM_MATCHES = 5                        # 近期战绩取近 5 场
 REAL_STATS_H2H_MATCHES = 5                         # 历史交锋取近 5 次
 REAL_STATS_MAX_MATCHES_PER_RUN = 24                # 单轮最多「网络新抓」场次（缓存直出不占预算）

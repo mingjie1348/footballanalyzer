@@ -3,8 +3,13 @@ HTML报告生成器
 """
 import html as html_lib
 from ..models import AnalysisReport, BettingStrategy
-from ..config import STRONG_DIVERGENCE_AVOID
-from ..simple_list import build_simple_list, pick_text
+from ..config import BETTING_ALLOCATION_TEXT, BETTING_CONFIG, STRONG_DIVERGENCE_AVOID
+from ..simple_list import (
+    build_simple_list,
+    build_mixed_parlay_text,
+    pick_text,
+    MIXED_PARLAY_TITLE,
+)
 
 
 def log(msg):
@@ -26,7 +31,7 @@ class HTMLReportGenerator:
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(html)
         log(f"[OK] 报告已生成: {output_path}")
-    
+
     def _build_html(self, r):
         matches_html = self._matches(r.matches)
         tickets_html = self._tickets(r.strategy)
@@ -35,9 +40,14 @@ class HTMLReportGenerator:
         fund_html = self._fund(r.strategy)
         notices_html = self._notices(r.strategy)
         simple_html = self._simple_list(r.strategy)
+        mixed_html = self._mixed_parlay(r.strategy)
+        mixed_section = (
+            f'<div class="section-title">{MIXED_PARLAY_TITLE}</div>{mixed_html}'
+            if mixed_html else ""
+        )
         overlap_html = self._overlap(r.strategy)
         score_html = self._score_picks(r.strategy)
-        
+
         return f"""<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -45,13 +55,14 @@ class HTMLReportGenerator:
 <style>{self._css()}</style></head>
 <body><div class="container">
 <h1>⚽ 竞彩足球策略分析</h1>
-<p class="subtitle">{r.report_date} | 总资金: {r.strategy.total_budget:.0f}元 | 三注正选 + 参考 5串1（不投入）</p>
-<div class="strategy-desc"><strong>投资策略:</strong> 剔除强分歧后按综合置信度排序，三注正选依次取不重合场次：稳健 2串1（前 2 场，50%）、平衡 3串1（接下来 3 场，40%）、激进 4串1（再接下来 4 场，10%）；另出一注参考 5串1（取前 5 场，<strong>仅供推荐、不投入资金</strong>）。任一注剩余场次不足其腿数时不下注、不降级，并写明“需要 N 场、剩余 M 场”。<br>
+<p class="subtitle">{r.report_date} | 总资金: {r.strategy.total_budget:.0f}元 | 三注正选 + 参考 {BETTING_CONFIG['reference_legs']}串1（不投入）</p>
+<div class="strategy-desc"><strong>投资策略:</strong> 剔除强分歧后按综合置信度排序，三注正选依次取不重合场次，资金按 {BETTING_ALLOCATION_TEXT} 拆分：稳健 2串1（前 2 场）、平衡 3串1（接下来 3 场）、激进 4串1（再接下来 4 场）；另出一注参考 {BETTING_CONFIG['reference_legs']}串1（取前 {BETTING_CONFIG['reference_legs']} 场，<strong>仅供推荐、不投入资金</strong>）。任一注剩余场次不足其腿数时不下注、不降级，并写明“需要 N 场、剩余 M 场”。<br>
 <strong>口径说明:</strong> <strong>综合置信度</strong> = 方向支持度加权 × 联赛稳定性 × 分歧惩罚，仅用于排序，不是概率；<strong>单腿去水概率</strong> = 所选市场三项赔率归一化后的概率。<br>
 <strong>胜率口径:</strong> 票面胜率为<strong>模型估计值</strong>（各腿单腿去水概率连乘），<strong>非历史命中率</strong>；快照库已支持赛果回填，未回填场次视为未知、不计入命中率统计。三注正选场次不重合，结果相互独立；参考 5串1 与正选可能重叠，仅作观察，不参与联合概率。</div>
 {notices_html}
 {summary_html}
 <div class="section-title">📝 投注简单列表</div>{simple_html}
+{mixed_section}
 <div class="section-title">📋 可投注赛事与分析</div>{matches_html}
 <div class="section-title">💰 资金分配</div>{fund_html}
 <div class="section-title">🎫 投注方案</div>{tickets_html}
@@ -60,7 +71,7 @@ class HTMLReportGenerator:
 <div class="section-title">📊 预期结果 (情景分析)</div>{scenarios_html}
 <div class="notes"><h4>⚠️ 重要提示</h4><ul>{"".join(f'<li>{n}</li>' for n in r.notes)}</ul></div>
 </div></body></html>"""
-    
+
     def _summary(self, r):
         s = r.strategy
         tickets = s.tickets or []
@@ -77,10 +88,11 @@ class HTMLReportGenerator:
 <div class="summary-card {profit_cls}"><div class="label">净收益</div><div class="value">¥{profit_text}</div></div>
 <div class="summary-card yellow"><div class="label">中奖条件</div><div class="value">{html_lib.escape(conditions)}<small style="font-size:12px"> 各注对应场次全中</small></div></div>
 </div>"""
-    
+
     def _fund(self, s):
         if not s.tickets:
-            return '<p style="color:var(--text-dim)">未生成投注方案</p>'
+            return (f'<p style="color:var(--text-dim)">未生成投注方案；实际投入合计 ¥0；'
+                    f'总预算 ¥{s.total_budget:.0f} 未分配。</p>')
         rows = []
         icons = ["🟢", "🟡", "🔴", "⚪"]
         base = s.total_budget or sum(t.investment for t in s.tickets) or 1
@@ -108,10 +120,16 @@ class HTMLReportGenerator:
 <td class="odds-cell" data-label="单腿概率连乘（模型估计）">{win_text}</td>
 <td class="odds-cell" data-label="回报" style="color:var(--accent-green)">{return_text}</td>
 <td data-label="结果">{status}</td></tr>""")
+        investment = sum(t.investment for t in s.tickets if not t.reference)
+        allocation_note = (
+            f'资金按 {BETTING_ALLOCATION_TEXT} 拆分到正选票；若某票腿数不足则不下注，'
+            f'其权重在可下注票间重新归一化，实际投入合计 = 总预算 ¥{s.total_budget:.0f}。'
+            if investment else
+            f'本轮没有可下注的正选票，实际投入合计 ¥0；总预算 ¥{s.total_budget:.0f} 未分配。'
+        )
         note = ('<p style="color:var(--text-dim);margin-top:8px">'
-                f'资金按 50% / 40% / 10% 拆分到正选票；若某票腿数不足则不下注，'
-                f'其权重在可下注票间重新归一化，实际投入合计 = 总预算 ¥{s.total_budget:.0f}。'
-                '金额按元四舍五入取整，尾差计入金额最大的一注。'
+                + allocation_note
+                + '金额按元四舍五入取整，尾差计入金额最大的一注。'
                 '参考 5串1 不分配资金，其“回报”为按总预算测算的名义值。</p>')
         return f"""<div class="table-wrap"><table class="fund-table"><thead><tr>
 <th>票次</th><th>风险</th><th>串法</th><th>投入</th><th>占比</th><th>赔率</th><th>单腿概率连乘（模型估计）</th><th>回报</th><th>结果</th>
@@ -177,6 +195,13 @@ class HTMLReportGenerator:
     def _simple_list(self, strategy):
         """纯文本投注清单：与终端输出同一份文本，便于整段复制"""
         text = "\n".join(build_simple_list(strategy))
+        return f'<pre class="simple-list">{html_lib.escape(text)}</pre>'
+
+    def _mixed_parlay(self, strategy):
+        """混合过关参考组合：与终端输出同一份文本，投入 0 元"""
+        text = "\n".join(build_mixed_parlay_text(strategy))
+        if not text:
+            return ""
         return f'<pre class="simple-list">{html_lib.escape(text)}</pre>'
 
     @staticmethod
@@ -252,7 +277,7 @@ class HTMLReportGenerator:
         return f"""<div class="table-wrap"><table class="match-table"><thead><tr>
 <th>场次</th><th>联赛</th><th>日期</th><th>对阵</th><th>主胜</th><th>平局</th><th>客胜</th><th>让球(主/平/客)</th><th>欧赔(主/平/客)</th><th>推荐</th><th>交叉校验</th><th>分析</th>
 </tr></thead><tbody>{"".join(rows)}</tbody></table></div>"""
-    
+
     def _tickets(self, s):
         e = html_lib.escape
         cards = []
@@ -397,7 +422,7 @@ class HTMLReportGenerator:
 <th>票</th><th>情景</th><th>结果</th><th>总回报</th><th>净利润</th>
 </tr></thead><tbody>{"".join(rows)}</tbody></table></div>
 <p style="color:var(--text-dim);margin-top:8px">三注正选场次不重合，情景按各注独立假设展示；参考 5串1 与正选可能重叠，仅作观察、不参与联合概率。票面胜率为各腿单腿去水概率连乘的模型估计值，非历史命中率。</p>"""
-    
+
     def _css(self):
         return """
 :root{--bg:#0f1923;--card:#1a2733;--card-hover:#1f3040;--accent-green:#00e676;--accent-yellow:#ffd740;--accent-red:#ff5252;--accent-blue:#448aff;--text:#e0e0e0;--text-dim:#78909c;--border:#263238}

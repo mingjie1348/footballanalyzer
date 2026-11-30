@@ -5,7 +5,7 @@
 """
 import hashlib
 import json
-import os
+import math
 import time
 from contextlib import contextmanager
 from datetime import datetime
@@ -18,14 +18,15 @@ from .config import (
     SNAPSHOT_LOCK_POLL,
     SNAPSHOT_LOCK_STALE_SECONDS,
     SNAPSHOT_LOCK_TIMEOUT,
+    RESULTS_SOURCE_NAME,
 )
+from .infra.storage import atomic_write_text, file_lock
 from .lineage import record_lineage
 from .analyzers.strategy import pick_probability
 from .score_picks import parse_crs
+from .scoring import parse_score_text, valid_result
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-RESULT_CODES = ("h", "d", "a")
 
 
 def log(message):
@@ -33,15 +34,23 @@ def log(message):
 
 
 def result_of(record: Dict) -> Tuple[Optional[str], str]:
-    """读取快照里的赛果；未回填/非法值一律返回 (None, "")。
-
-    旧快照没有 result/score 字段，这里只当“未回填”，绝不填空值或推断比分。
-    """
-    result = str(record.get("result") or "").strip().lower()
-    score = str(record.get("score") or "").strip()
-    if result not in RESULT_CODES:
+    """只接受来源可信、时间有效且比分方向一致的已回填赛果。"""
+    if not isinstance(record, dict):
         return None, ""
-    return result, score
+    result = str(record.get("result") or "").strip().lower()
+    if not valid_result(result):
+        return None, ""
+    if str(record.get("result_source") or "").strip() != RESULTS_SOURCE_NAME:
+        return None, ""
+    updated_at = str(record.get("result_updated_at") or "").strip()
+    try:
+        datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None, ""
+    parsed = parse_score_text(record.get("score"))
+    if parsed is None or parsed[0] != result:
+        return None, ""
+    return result, parsed[1]
 
 
 def leg_probability_of(record: Dict) -> Optional[float]:
@@ -74,16 +83,27 @@ def hhad_missing_of(record: Dict) -> str:
     return str(raw).strip() if raw not in (None, "") else ""
 
 
+def _line_text(raw) -> str:
+    if raw in (None, ""):
+        return ""
+    text = str(raw).strip().replace("−", "-").replace("＋", "+")
+    try:
+        value = float(text)
+    except ValueError:
+        return ""
+    return text if math.isfinite(value) else ""
+
+
 def hhad_line_of(record: Dict) -> str:
     """读取让球盘口线（主队视角，保留符号，如 '-1'）。
 
     优先读新字段 hhad_line；旧记录没有该字段时回退到 hhad_odds.line。
-    两者都缺失返回空字符串：表示“未采集”，不得当成 0 或 -1 等默认盘口。
+    两者都缺失或不是有限数值时返回空字符串，不得补成 0 或 -1。
     """
-    for raw in (record.get("hhad_line"), (record.get("hhad_odds") or {}).get("line")):
-        if raw in (None, ""):
-            continue
-        text = str(raw).strip().replace("−", "-").replace("＋", "+")
+    hhad_odds = record.get("hhad_odds")
+    nested_line = hhad_odds.get("line") if isinstance(hhad_odds, dict) else None
+    for raw in (record.get("hhad_line"), nested_line):
+        text = _line_text(raw)
         if text:
             return text
     return ""
@@ -105,66 +125,18 @@ def resolve_dir(snapshot_dir: Optional[str] = None) -> Path:
     return raw if raw.is_absolute() else PROJECT_ROOT / raw
 
 
-def _remove_stale_lock(lock_path: Path) -> bool:
-    """锁文件超时未释放视为异常残留；只删除明显过期的锁。"""
-    try:
-        age = time.time() - lock_path.stat().st_mtime
-    except FileNotFoundError:
-        return True
-    if age < SNAPSHOT_LOCK_STALE_SECONDS:
-        return False
-    try:
-        lock_path.unlink()
-        return True
-    except FileNotFoundError:
-        return True
-    except OSError:
-        return False
-
-
 @contextmanager
 def snapshot_lock(snapshot_dir: Optional[str] = None,
                   timeout: Optional[float] = None,
                   poll: Optional[float] = None):
-    """跨进程快照锁：追加写入与回填整文件替换共用同一把锁。
-
-    采用原子 O_CREAT|O_EXCL 创建锁文件；超时抛出 TimeoutError，调用方自行降级。
-    """
+    """跨进程快照锁：追加写入与回填整文件替换共用同一把锁。"""
     target_dir = resolve_dir(snapshot_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
     lock_path = target_dir / SNAPSHOT_LOCK_FILE
     timeout = SNAPSHOT_LOCK_TIMEOUT if timeout is None else timeout
     poll = SNAPSHOT_LOCK_POLL if poll is None else poll
-    deadline = time.monotonic() + max(0.0, float(timeout))
-    handle = None
-
-    while True:
-        try:
-            handle = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_RDWR)
-            break
-        except FileExistsError:
-            if _remove_stale_lock(lock_path):
-                continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"等待快照锁超时: {lock_path}")
-            time.sleep(poll)
-
-    try:
-        try:
-            os.write(handle, f"pid={os.getpid()} time={time.time():.3f}".encode("ascii"))
-        except OSError:
-            pass
+    with file_lock(lock_path, timeout=timeout, poll=poll,
+                   stale_seconds=SNAPSHOT_LOCK_STALE_SECONDS):
         yield target_dir
-    finally:
-        try:
-            os.close(handle)
-        finally:
-            try:
-                lock_path.unlink()
-            except FileNotFoundError:
-                pass
-            except OSError:
-                pass
 
 
 def _run_time_text(run_time) -> str:
@@ -174,24 +146,24 @@ def _run_time_text(run_time) -> str:
 
 
 def _odds_payload(odds) -> Optional[Dict[str, float]]:
-    if not odds:
-        return None
-    try:
-        return {key: float(odds[key]) for key in ("h", "d", "a")}
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
-def _hhad_payload(odds) -> Optional[Dict[str, object]]:
-    """让球胜平负赔率；保留 line 让球数，便于回放和结算"""
-    if not odds:
+    if not isinstance(odds, dict):
         return None
     try:
         payload = {key: float(odds[key]) for key in ("h", "d", "a")}
     except (KeyError, TypeError, ValueError):
         return None
-    line = odds.get("line")
-    if line not in (None, ""):
+    if any(not math.isfinite(value) or value <= 1.0 for value in payload.values()):
+        return None
+    return payload
+
+
+def _hhad_payload(odds) -> Optional[Dict[str, object]]:
+    """让球胜平负赔率；保留 line 让球数，便于回放和结算"""
+    payload = _odds_payload(odds)
+    if payload is None:
+        return None
+    line = _line_text(odds.get("line"))
+    if line:
         payload["line"] = line
     return payload
 
@@ -211,7 +183,7 @@ def _score_payload(score_pick) -> Optional[Dict[str, object]]:
             rank = int(option.rank)
         except (TypeError, ValueError):
             continue
-        if not (0 < probability < 1) or price <= 1.0:
+        if not (0 < probability < 1) or not math.isfinite(price) or price <= 1.0:
             continue
         options.append({
             "rank": rank,
@@ -244,13 +216,16 @@ def _euro_payload(external) -> Optional[Dict[str, float]]:
     if not external:
         return None
     try:
-        return {
+        payload = {
             "h": float(external.home),
             "d": float(external.draw),
             "a": float(external.away),
         }
     except (AttributeError, TypeError, ValueError):
         return None
+    if any(not math.isfinite(value) or value <= 1.0 for value in payload.values()):
+        return None
+    return payload
 
 
 def _record_id(record: Dict) -> str:
@@ -268,6 +243,15 @@ def _record_id(record: Dict) -> str:
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
 
 
+def _fixture_id(record: Dict) -> str:
+    match_id = str(record.get("match_id") or "").strip()
+    if match_id:
+        return "match:" + match_id
+    identity = "|".join(str(record.get(key) or "") for key in
+                        ("match_date", "match_num", "league", "home_team", "away_team"))
+    return "fixture:" + hashlib.sha1(identity.encode("utf-8")).hexdigest()[:16]
+
+
 def record_from_match(match, run_time, source="live", match_date_default="",
                       source_detail="", report_file="", avoided=False,
                       score_pick=None) -> Dict:
@@ -282,11 +266,13 @@ def record_from_match(match, run_time, source="live", match_date_default="",
     except (TypeError, ValueError):
         pick_odds = 0.0
     leg_probability = None
-    if pick and pick_odds > 0:
-        book = getattr(match, "hhad_odds" if pick_type == "hhad" else "had_odds", None) or {}
-        value = pick_probability(book, pick, pick_odds)
-        if 0 < value < 1:
-            leg_probability = round(value, 6)
+    if pick and math.isfinite(pick_odds) and pick_odds > 1.0:
+        book = getattr(match, "hhad_odds" if pick_type == "hhad" else "had_odds", None)
+        payload = _odds_payload(book)
+        if payload is not None:
+            value = pick_probability(payload, pick, pick_odds)
+            if 0 < value < 1:
+                leg_probability = round(value, 6)
     real_bits = []
     if src.get("team_form"):
         real_bits.append("form:" + str(src["team_form"]))
@@ -294,7 +280,7 @@ def record_from_match(match, run_time, source="live", match_date_default="",
         real_bits.append("h2h:" + str(src["h2h"]))
     if real_bits and src.get("transport"):
         real_bits.append(str(src["transport"]))
-    return {
+    record = {
         "run_time": _run_time_text(run_time),
         # 血缘字段为追加式：旧记录没有这三个字段时读取端按“未知”处理
         **record_lineage(),
@@ -350,6 +336,8 @@ def record_from_match(match, run_time, source="live", match_date_default="",
         "source_detail": source_detail,
         "report_file": report_file,
     }
+    record["fixture_id"] = _fixture_id(record)
+    return record
 
 
 def _match_key(match):
@@ -409,6 +397,7 @@ def append_records(records: Iterable[Dict], snapshot_dir: Optional[str] = None,
     grouped: Dict[str, List[Dict]] = {}
     for record in records:
         record = dict(record)
+        record.setdefault("fixture_id", _fixture_id(record))
         record.setdefault("record_id", _record_id(record))
         date_key = record.get("match_date") or record.get("run_time", "")[:10] or "unknown"
         grouped.setdefault(date_key, []).append(record)
@@ -423,9 +412,11 @@ def append_records(records: Iterable[Dict], snapshot_dir: Optional[str] = None,
                 with open(path, "r", encoding="utf-8", errors="replace") as handle:
                     for line in handle:
                         try:
-                            existing.add(json.loads(line).get("record_id"))
+                            record = json.loads(line)
                         except (ValueError, TypeError):
                             continue
+                        if isinstance(record, dict):
+                            existing.add(record.get("record_id"))
             with open(path, "a", encoding="utf-8") as handle:
                 for record in items:
                     if dedupe and record["record_id"] in existing:
@@ -458,7 +449,10 @@ def load_records(snapshot_dir: Optional[str] = None,
                 except ValueError:
                     log(f"[WARN] 快照行解析失败，已跳过: {path.name}")
                     continue
-                match_date = record.get("match_date", "")
+                if not isinstance(record, dict):
+                    log(f"[WARN] 快照行不是 JSON 对象，已跳过: {path.name}")
+                    continue
+                match_date = str(record.get("match_date") or "")
                 if date_from and match_date < date_from:
                     continue
                 if date_to and match_date > date_to:

@@ -6,7 +6,7 @@
 改前/改后比对：
     python scripts/golden_baseline.py --compare tests/golden/baseline_round.json
 
-只做分析 + 策略 + 比分参考，不联网、不需要 Key；基线数值全部由程序生成。
+只做分析 + 策略 + 比分/混合过关参考，不联网、不需要 Key；基线数值全部由程序生成。
 """
 import argparse
 import contextlib
@@ -31,7 +31,7 @@ TOLERANCE = 1e-9
 
 
 def _fixture_hash(fixture_dir: Path) -> str:
-    payload = (fixture_dir / "round.json").read_bytes()
+    payload = (fixture_dir / "round.json").read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(payload).hexdigest()
 
 
@@ -116,9 +116,36 @@ def build_current(fixture_dir: Path, budget: float = 100.0) -> dict:
             ],
         })
 
+    mixed = strategy.mixed_parlay
+    mixed_row = None if mixed is None else {
+        "status": mixed.status,
+        "total_odds": _num(mixed.total_odds),
+        "win_probability": _num(mixed.win_probability),
+        "nominal_return": _num(mixed.nominal_return),
+        "max_legs_by_rule": mixed.max_legs_by_rule,
+        "note": mixed.note,
+        "legs": [
+            {
+                "match_id": leg.match.match_id,
+                "match_num": leg.match.match_num,
+                "market": leg.market,
+                "market_label": leg.market_label,
+                "pick": leg.pick,
+                "pick_desc": leg.pick_desc,
+                "odds": _num(leg.odds),
+                "probability": _num(leg.probability),
+            }
+            for leg in mixed.legs
+        ],
+    }
+
+    try:
+        fixture_name = fixture_dir.resolve().relative_to(PROJECT.resolve()).as_posix()
+    except ValueError:
+        fixture_name = str(fixture_dir.resolve())
     return {
         "meta": {
-            "fixture": str(fixture_dir),
+            "fixture": fixture_name,
             "fixture_sha256": _fixture_hash(fixture_dir),
             "weight_profile": ANALYSIS_WEIGHTS_PROFILE,
             "budget": budget,
@@ -126,6 +153,7 @@ def build_current(fixture_dir: Path, budget: float = 100.0) -> dict:
         "matches": match_rows,
         "tickets": ticket_rows,
         "score_picks": score_rows,
+        "mixed_parlay": mixed_row,
     }
 
 
@@ -240,6 +268,23 @@ def compare(expected: dict, actual: dict) -> Differ:
             for field in ("odds", "probability"):
                 diff.close(f"score_picks[{key}].options[{index}].{field}",
                            exp_opt.get(field), act_opt.get(field))
+    exp_mixed = expected.get("mixed_parlay")
+    act_mixed = actual.get("mixed_parlay")
+    diff.exact("mixed_parlay.present", exp_mixed is not None, act_mixed is not None)
+    if exp_mixed is not None and act_mixed is not None:
+        for field in ("status", "max_legs_by_rule", "note"):
+            diff.exact(f"mixed_parlay.{field}", exp_mixed.get(field), act_mixed.get(field))
+        for field in ("total_odds", "win_probability", "nominal_return"):
+            diff.close(f"mixed_parlay.{field}", exp_mixed.get(field), act_mixed.get(field))
+        exp_legs, act_legs = exp_mixed.get("legs") or [], act_mixed.get("legs") or []
+        diff.exact("mixed_parlay.legs.count", len(exp_legs), len(act_legs))
+        for index, (exp_leg, act_leg) in enumerate(zip(exp_legs, act_legs)):
+            for field in ("match_id", "match_num", "market", "market_label", "pick", "pick_desc"):
+                diff.exact(f"mixed_parlay.legs[{index}].{field}",
+                           exp_leg.get(field), act_leg.get(field))
+            for field in ("odds", "probability"):
+                diff.close(f"mixed_parlay.legs[{index}].{field}",
+                           exp_leg.get(field), act_leg.get(field))
     return diff
 
 

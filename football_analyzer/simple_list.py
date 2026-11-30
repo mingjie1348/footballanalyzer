@@ -9,6 +9,7 @@ from typing import List
 
 REQUIRED_LEGS = {1: 2, 2: 3, 3: 4, 4: 5}
 TICKET_LABELS = {1: "①稳健票", 2: "②平衡票", 3: "③激进票", 4: "④参考票"}
+MIXED_PARLAY_TITLE = "混合过关参考组合（投入 0 元 · 不占资金）"
 
 
 def _ticket_note(ticket, notes: List[str]) -> str:
@@ -122,4 +123,33 @@ def build_simple_list(strategy) -> List[str]:
                  "快照库已支持赛果回填，未回填场次视为未知、不计入命中率统计。")
     lines.append("说明: 三注正选场次不重合，各注结果相互独立；参考 5串1 取排序前 5 场，"
                  "与正选可能重叠，仅供观察、不投入资金。")
+    return lines
+
+
+def build_mixed_parlay_text(strategy) -> List[str]:
+    """混合过关参考组合的纯文本行：终端与 HTML 共用，保证逐字一致"""
+    parlay = getattr(strategy, "mixed_parlay", None)
+    if parlay is None:
+        return []
+    if not getattr(parlay, "legs", None):
+        note = getattr(parlay, "note", "") or "可用腿数不足，不生成参考组合"
+        return [f"状态: {note}"]
+
+    legs = parlay.legs
+    lines: List[str] = [
+        f"组合: {len(legs)}串1｜组合赔率 {parlay.total_odds:.2f}"
+        f"｜组合隐含命中概率 {parlay.win_probability:.2%}"
+        f"（各腿概率连乘，近似，非历史命中率）"
+        f"｜名义回报 {parlay.nominal_return:.0f}元（按总预算测算，仅参考）"
+    ]
+    for index, leg in enumerate(legs, 1):
+        match = leg.match
+        lines.append(
+            f"  {index}) {match.match_date or '日期未知'} {match.match_num} "
+            f"{match.home_team} vs {match.away_team} [{leg.market_label}] "
+            f"{leg.pick_desc} @{leg.odds:.2f}｜单腿去水概率 "
+            f"{leg.probability:.2%}｜{leg.reason}"
+        )
+    if getattr(parlay, "note", ""):
+        lines.append(f"说明: {parlay.note}")
     return lines

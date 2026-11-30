@@ -2,8 +2,8 @@
 """映射覆盖率统计（可重复运行，用于前后对比）。
 
 统计口径与主流程一致：竞彩可购买比赛 -> 联赛定位 -> 双方球队能否落到
-数据源球队 ID。默认只读本地缓存（不联网、不消耗额度）；加 --network 时
-才允许对缺失项发起请求（沿用 RealStatsFetcher 的限流/记账/缓存）。
+数据源球队 ID。默认只读本地快照（不联网、不消耗额度）；加 --network 时
+才允许请求当前竞彩赛程并对缺失项发起数据源请求。
 
 用法：
     python scripts/mapping_coverage.py
@@ -16,6 +16,7 @@ import json
 import sys
 import urllib.parse
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,8 +27,10 @@ from football_analyzer.config import (  # noqa: E402
     API_FOOTBALL_BASE, FOOTBALL_DATA_BASE, REAL_STATS_CACHE_DIR,
     REAL_STATS_LEARNED_ALIAS_FILE, REAL_STATS_TEAM_ALIAS_FILE,
 )
+from football_analyzer.data_fetchers.real_stats import _api_season  # noqa: E402
 from football_analyzer.data_fetchers.sporttery import SportteryFetcher  # noqa: E402
 from football_analyzer.data_fetchers.team_mapping import TeamMapper  # noqa: E402
+from football_analyzer.snapshots import load_records  # noqa: E402
 
 CACHE_ROOT = PROJECT_ROOT / REAL_STATS_CACHE_DIR
 
@@ -73,23 +76,35 @@ class CachedResolver:
             self._fd[code] = names
         return self._fd[code]
 
-    def _api_id(self, aliases: List[str]):
+    def _api_id(self, aliases: List[str], meta: dict, match_date: str):
+        league_id = int(meta["api_football"])
+        season = _api_season(match_date, meta)
+        if not season:
+            return None
         for alias in aliases:
+            params = {"search": alias, "league": league_id, "season": season}
             payload = read_json(cache_path(
                 "api_football", "team_search",
-                build_url(API_FOOTBALL_BASE, "/teams", {"search": alias})))
+                build_url(API_FOOTBALL_BASE, "/teams", params)))
             if not isinstance(payload, dict):
                 continue
-            candidates = [(item.get("team", {}).get("name", ""),
-                           item.get("team", {}).get("id"))
-                          for item in payload.get("response") or []
-                          if (item or {}).get("team")]
+            candidates = []
+            for item in payload.get("response") or []:
+                team = (item or {}).get("team") or {}
+                league = (item or {}).get("league") or {}
+                try:
+                    valid = int(league.get("id")) == league_id and int(league.get("season")) == season
+                except (TypeError, ValueError):
+                    valid = False
+                if valid and team.get("name") and team.get("id"):
+                    candidates.append((team["name"], team["id"]))
             hit = self.mapper.match_payload_team(aliases, candidates)
             if hit:
                 return int(hit)
         return None
 
-    def resolve_id(self, meta: dict, league: str, team_cn: str) -> Tuple[Optional[int], str]:
+    def resolve_id(self, meta: dict, league: str, team_cn: str,
+                   match_date: str = "") -> Tuple[Optional[int], str]:
         """返回 (球队ID, 失败分类)"""
         if not meta:
             return None, "联赛未收录"
@@ -105,26 +120,46 @@ class CachedResolver:
             return (int(hit), "") if hit else (None, "数据源索引无此队")
         if not meta.get("api_football"):
             return None, "联赛无数据源"
-        hit = self._api_id(alias["aliases"])
+        hit = self._api_id(alias["aliases"], meta, match_date)
         return (int(hit), "") if hit else (None, "需 API-Football（缓存无记录）")
 
 
-def fetch_matches():
-    fetcher = SportteryFetcher()
-    matches = fetcher.fetch_matches()
-    return fetcher.filter_purchasable_matches(matches)
+def fetch_matches(network=False, snapshot_dir=None):
+    if network:
+        fetcher = SportteryFetcher()
+        return fetcher.filter_purchasable_matches(fetcher.fetch_matches())
+    matches = []
+    seen = set()
+    for record in load_records(snapshot_dir):
+        identity = record.get("fixture_id") or tuple(
+            record.get(key) for key in ("match_date", "match_num", "league",
+                                        "home_team", "away_team"))
+        if identity in seen:
+            continue
+        if not all(record.get(key) for key in
+                   ("match_date", "match_num", "league", "home_team", "away_team")):
+            continue
+        seen.add(identity)
+        matches.append(SimpleNamespace(
+            match_num=record["match_num"], match_id=record.get("match_id", ""),
+            league=record["league"], match_date=record["match_date"],
+            match_time=record.get("match_time", ""),
+            home_team=record["home_team"], away_team=record["away_team"],
+        ))
+    return matches
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="映射覆盖率统计")
     parser.add_argument("--network", action="store_true",
-                        help="允许对缓存缺失项发起请求（消耗 API 额度）")
+                        help="允许请求当前竞彩赛程及缓存缺失项（消耗 API 额度）")
+    parser.add_argument("--snapshot-dir", help="离线模式读取的快照目录")
     parser.add_argument("--json", help="把明细写入 JSON 文件")
     args = parser.parse_args(argv)
 
-    matches = fetch_matches()
+    matches = fetch_matches(args.network, args.snapshot_dir)
     if not matches:
-        log("[ERROR] 未获取到可购买比赛")
+        log("[ERROR] 未获取到可购买比赛" if args.network else "[ERROR] 本地快照没有可用比赛")
         return 2
 
     mapper = TeamMapper(str(PROJECT_ROOT / REAL_STATS_TEAM_ALIAS_FILE),
@@ -152,7 +187,8 @@ def main(argv=None) -> int:
                 team_id = None
                 reason = ""
                 try:
-                    resolved = live._resolve_team(meta, match.league, team, provider)
+                    resolved = live._resolve_team(meta, match.league, team, provider,
+                                                  match.match_date)
                     team_id = resolved["id"] if resolved else None
                 except Exception as exc:  # noqa: BLE001 统计脚本不因单场失败中断
                     reason = f"请求失败:{type(exc).__name__}"
@@ -164,7 +200,8 @@ def main(argv=None) -> int:
                     else:
                         reason = "数据源索引无此队"
             else:
-                team_id, reason = cached.resolve_id(meta, match.league, team)
+                team_id, reason = cached.resolve_id(meta, match.league, team,
+                                                    match.match_date)
             sides.append({"side": side, "team": team, "id": team_id, "reason": reason})
         mapped = all(item["id"] for item in sides)
         rows.append({

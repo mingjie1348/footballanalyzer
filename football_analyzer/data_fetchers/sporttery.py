@@ -120,7 +120,9 @@ class SportteryFetcher:
         try:
             value = float(text)
         except ValueError:
-            return text
+            return ""
+        if not math.isfinite(value):
+            return ""
         if value == 0:
             return "0"
         sign = "-" if value < 0 else "+"

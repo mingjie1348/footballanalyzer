@@ -9,6 +9,7 @@
 并在报告与日志写明“需要 N 场、剩余 M 场”。各注胜率为模型估计的连乘值，
 不是历史命中率。
 """
+import math
 from typing import Dict, List
 
 from ..models import Match, Ticket, TicketLeg, BettingStrategy
@@ -16,8 +17,9 @@ from ..config import (
     STRONG_DIVERGENCE_AVOID, EURO_ODDS_DIVERGENCE_STRONG, BETTING_CONFIG,
     DEFAULT_LEAGUE_STABILITY, SCORE_PICK_MATCHES, SCORE_PICK_TOP_N,
 )
-from ..simple_list import build_simple_list
+from ..simple_list import build_simple_list, build_mixed_parlay_text, MIXED_PARLAY_TITLE
 from ..score_picks import build_score_picks
+from ..mixed_parlay import build_mixed_parlay
 
 
 def log(msg):
@@ -32,6 +34,12 @@ def print_simple_list(strategy):
     log("=" * 60)
     for line in build_simple_list(strategy):
         log(line)
+    mixed_lines = build_mixed_parlay_text(strategy)
+    if mixed_lines:
+        log("")
+        log(MIXED_PARLAY_TITLE)
+        for line in mixed_lines:
+            log(line)
 
 
 def pick_probability(book, pick, odds):
@@ -53,8 +61,10 @@ def pick_probability(book, pick, odds):
 
 class StrategyGenerator:
     def __init__(self, total_budget: float = BETTING_CONFIG["total_budget"]):
-        # 金额按元取整：尾差在分配时计入金额最大的一注，保证合计等于总预算
-        self.total_budget = int(round(total_budget))
+        if not math.isfinite(total_budget) or total_budget < 1:
+            raise ValueError("投资金额必须为有限数字且至少为 1 元")
+        # 金额按元取整：有可下注正选票时，尾差计入金额最大的一注
+        self.total_budget = int(total_budget + 0.5)
         self.tickets_cfg = BETTING_CONFIG["tickets"]
         self.reference_legs = BETTING_CONFIG["reference_legs"]
         self._weights = {cfg["legs"]: cfg["weight"] for cfg in self.tickets_cfg}
@@ -222,6 +232,20 @@ class StrategyGenerator:
             log(f"[INFO] 比分参考共 {len(strategy.score_picks)} 场"
                 f"（每场取去水概率最高的 Top{SCORE_PICK_TOP_N}）")
 
+        # 混合过关参考：独立板块，投入 0 元；只读取过滤后的 valid，不影响三注
+        strategy.mixed_parlay = build_mixed_parlay(valid, self.total_budget)
+        if strategy.mixed_parlay.status == "ok":
+            legs_text = "、".join(
+                f"{leg.match.match_num} {leg.pick_desc} @{leg.odds:.2f}"
+                for leg in strategy.mixed_parlay.legs
+            )
+            log(f"[INFO] 混合过关参考（投入 0 元）: "
+                f"{len(strategy.mixed_parlay.legs)}串1 | 组合赔率 "
+                f"{strategy.mixed_parlay.total_odds:.2f} | 隐含概率 "
+                f"{strategy.mixed_parlay.win_probability:.2%} | {legs_text}")
+        else:
+            log(f"[WARN] 混合过关参考未生成: {strategy.mixed_parlay.note}")
+
         print_simple_list(strategy)
         return strategy
 
@@ -275,7 +299,7 @@ class StrategyGenerator:
         )
 
     def _assign_investments(self, tickets: List[Ticket]):
-        """按 50/40/10 拆分；不可下注的票权重剔除后重新归一化，保证合计=总预算"""
+        """按 60/30/10 拆分；有票可下注时重新归一化，保证合计=总预算"""
         usable = [t for t in tickets if not t.reference and t.legs]
         if not usable:
             return

@@ -1,7 +1,7 @@
 {
   "meta": {
-    "fixture": "D:\\football-analyzer-master\\tests\\fixtures\\round_2026-11-05",
-    "fixture_sha256": "bc4368014df90b926858be790b914c200dbf536e50ebc3d14cdebacac45f25f3",
+    "fixture": "tests/fixtures/round_2026-11-05",
+    "fixture_sha256": "1d4250de682d0d6e99cc2bb74387e2ab84ecc6b3bca39e80cef3a9c384e2e345",
     "weight_profile": "converged",
     "budget": 100.0
   },
@@ -273,10 +273,10 @@
       "ticket_id": 1,
       "name": "稳健2串1",
       "reference": false,
-      "investment": 56.0,
+      "investment": 67.0,
       "total_odds": 1.4,
       "win_probability": 0.550615271935,
-      "expected_return": 78.0,
+      "expected_return": 94.0,
       "legs": [
         {
           "match_id": "2042516",
@@ -304,10 +304,10 @@
       "ticket_id": 2,
       "name": "平衡3串1",
       "reference": false,
-      "investment": 44.0,
+      "investment": 33.0,
       "total_odds": 3.59,
       "win_probability": 0.188160442298,
-      "expected_return": 158.0,
+      "expected_return": 118.0,
       "legs": [
         {
           "match_id": "2042510",
@@ -472,5 +472,55 @@
         }
       ]
     }
-  ]
+  ],
+  "mixed_parlay": {
+    "status": "ok",
+    "total_odds": 13.28544525,
+    "win_probability": 0.044678331296,
+    "nominal_return": 1328.544525,
+    "max_legs_by_rule": 4,
+    "note": "竞彩混合过关同一场仅可选 1 个玩法；含比分玩法时官方最高 4 关；本组合投入 0 元，不占资金、不参与三注。",
+    "legs": [
+      {
+        "match_id": "2042516",
+        "match_num": "周三011",
+        "market": "hhad",
+        "market_label": "让球胜平负 +2",
+        "pick": "h",
+        "pick_desc": "主胜",
+        "odds": 2.17,
+        "probability": 0.404436415432
+      },
+      {
+        "match_id": "2042509",
+        "match_num": "周三004",
+        "market": "hhad",
+        "market_label": "让球胜平负 +1",
+        "pick": "a",
+        "pick_desc": "客胜",
+        "odds": 1.81,
+        "probability": 0.485069280992
+      },
+      {
+        "match_id": "2042510",
+        "match_num": "周三005",
+        "market": "hhad",
+        "market_label": "让球胜平负 +1",
+        "pick": "a",
+        "pick_desc": "客胜",
+        "odds": 2.05,
+        "probability": 0.428133434093
+      },
+      {
+        "match_id": "2042512",
+        "match_num": "周三007",
+        "market": "hhad",
+        "market_label": "让球胜平负 -1",
+        "pick": "a",
+        "pick_desc": "客胜",
+        "odds": 1.65,
+        "probability": 0.531941379505
+      }
+    ]
+  }
 }

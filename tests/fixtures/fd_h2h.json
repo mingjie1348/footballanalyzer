@@ -1,19 +1,19 @@
 {
   "aggregates": {"numberOfMatches": 5, "homeTeam": {"id": 57}, "awayTeam": {"id": 61}},
   "matches": [
-    {"utcDate": "2026-03-15T16:30:00Z",
+    {"status": "FINISHED", "utcDate": "2026-03-15T16:30:00Z",
      "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 61, "name": "Chelsea"},
      "score": {"winner": "HOME_TEAM", "fullTime": {"home": 2, "away": 0}}},
-    {"utcDate": "2025-11-30T16:30:00Z",
+    {"status": "FINISHED", "utcDate": "2025-11-30T16:30:00Z",
      "homeTeam": {"id": 61, "name": "Chelsea"}, "awayTeam": {"id": 57, "name": "Arsenal"},
      "score": {"winner": "DRAW", "fullTime": {"home": 1, "away": 1}}},
-    {"utcDate": "2025-04-20T15:00:00Z",
+    {"status": "FINISHED", "utcDate": "2025-04-20T15:00:00Z",
      "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 61, "name": "Chelsea"},
      "score": {"winner": "AWAY_TEAM", "fullTime": {"home": 0, "away": 1}}},
-    {"utcDate": "2024-12-08T16:30:00Z",
+    {"status": "FINISHED", "utcDate": "2024-12-08T16:30:00Z",
      "homeTeam": {"id": 61, "name": "Chelsea"}, "awayTeam": {"id": 57, "name": "Arsenal"},
      "score": {"winner": "AWAY_TEAM", "fullTime": {"home": 1, "away": 2}}},
-    {"utcDate": "2024-04-23T19:00:00Z",
+    {"status": "FINISHED", "utcDate": "2024-04-23T19:00:00Z",
      "homeTeam": {"id": 57, "name": "Arsenal"}, "awayTeam": {"id": 61, "name": "Chelsea"},
      "score": {"winner": "DRAW", "fullTime": {"home": 2, "away": 2}}}
   ]

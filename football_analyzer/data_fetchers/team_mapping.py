@@ -15,6 +15,8 @@ import unicodedata
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from ..infra.storage import atomic_write_json, file_lock
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 _GENERIC_TOKENS = {
@@ -107,8 +109,12 @@ class TeamMapper:
         self.leagues = payload.get("leagues", {}) if isinstance(
             payload.get("leagues"), dict) else {}
         self._merge_teams(payload.get("teams", {}), overwrite=True)
+        self._refresh_learned()
 
+    def _refresh_learned(self) -> None:
         learned = self._read_json(self.learned_path)
+        self._learned = {}
+        self._evidence = {}
         raw = learned.get("teams", {})
         if isinstance(raw, dict):
             self._learned = {league: {cn: list(aliases) for cn, aliases in entries.items()
@@ -118,10 +124,9 @@ class TeamMapper:
         evidence = learned.get("evidence", {})
         if isinstance(evidence, dict):
             self._evidence = evidence
-        # 静态表优先：同名球队已存在时忽略学习记录
         self._merge_teams(self._learned, overwrite=False)
 
-    def _persist(self) -> None:
+    def _write_learned(self) -> None:
         payload = {
             "updated": time.strftime("%Y-%m-%d"),
             "source": "auto-learned",
@@ -130,10 +135,7 @@ class TeamMapper:
         if self._evidence:
             payload["evidence"] = self._evidence
         try:
-            self.learned_path.parent.mkdir(parents=True, exist_ok=True)
-            self.learned_path.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8")
+            atomic_write_json(self.learned_path, payload, indent=2)
         except OSError:
             pass
 
@@ -153,26 +155,32 @@ class TeamMapper:
                  if str(alias or "").strip()]
         if not clean:
             return False
-        if self.resolve(league_key, team_cn):
-            return False
-        if self._collides(league_key, team_cn, clean):
-            return False
-        cn_norm = normalize_name(team_cn)
-        if cn_norm and f"__norm__{cn_norm}" in self.teams.get(league_key, {}):
-            return False
+        lock_path = self.learned_path.with_name(self.learned_path.name + ".lock")
+        try:
+            with file_lock(lock_path, timeout=30.0, stale_seconds=120.0):
+                self._refresh_learned()
+                if self.resolve(league_key, team_cn):
+                    return False
+                if self._collides(league_key, team_cn, clean):
+                    return False
+                cn_norm = normalize_name(team_cn)
+                if cn_norm and f"__norm__{cn_norm}" in self.teams.get(league_key, {}):
+                    return False
 
-        self._add_team(league_key, team_cn, clean, overwrite=False)
-        self._learned.setdefault(league_key, {})[team_cn] = clean
-        if evidence:
-            record = dict(evidence)
-            record.setdefault("league", league_key)
-            record.setdefault("source", source)
-            if source_id is not None:
-                record.setdefault("source_id", int(source_id))
-            record.setdefault("learned_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
-            self._evidence[f"{league_key}|{team_cn}"] = record
-        self._persist()
-        return True
+                self._add_team(league_key, team_cn, clean, overwrite=False)
+                self._learned.setdefault(league_key, {})[team_cn] = clean
+                if evidence:
+                    record = dict(evidence)
+                    record.setdefault("league", league_key)
+                    record.setdefault("source", source)
+                    if source_id is not None:
+                        record.setdefault("source_id", int(source_id))
+                    record.setdefault("learned_at", time.strftime("%Y-%m-%dT%H:%M:%S"))
+                    self._evidence[f"{league_key}|{team_cn}"] = record
+                self._write_learned()
+                return True
+        except OSError:
+            return False
 
     def learned_teams(self) -> Dict[str, Dict[str, List[str]]]:
         """已自动学习的别名（只读副本，供报告/测试使用）"""

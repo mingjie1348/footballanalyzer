@@ -1,7 +1,7 @@
 {
   "meta": {
     "fixture": "D:\\football-analyzer-master\\tests\\fixtures\\round_2026-11-05",
-    "fixture_sha256": "bc4368014df90b926858be790b914c200dbf536e50ebc3d14cdebacac45f25f3",
+    "fixture_sha256": "1d4250de682d0d6e99cc2bb74387e2ab84ecc6b3bca39e80cef3a9c384e2e345",
     "weight_profile": "converged",
     "budget": 100.0
   },

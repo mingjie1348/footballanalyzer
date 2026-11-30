@@ -15,11 +15,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ..config import (
     API_FOOTBALL_BASE, API_FOOTBALL_DAILY_CAP, API_FOOTBALL_KEY_ENV,
+    API_FOOTBALL_SPLIT_SEASON_LEAGUES, API_FOOTBALL_SPLIT_SEASON_START_MONTH,
     FOOTBALL_DATA_BASE,
     FOOTBALL_DATA_TOKEN_ENV, REAL_STATS_CACHE_DIR, REAL_STATS_CACHE_TTL,
     REAL_STATS_DAILY_CALL_CAP, REAL_STATS_DEGRADE_CALLS_LEFT,
@@ -30,10 +32,13 @@ from ..config import (
     REAL_STATS_UNAVAILABLE_FILE, REAL_STATS_LEARNED_ALIAS_FILE,
 )
 from ..models import H2HRecord
-from ..infra import HttpClient, RateLimiter
+from ..infra import ERROR_SKIPPED, HttpClient, HttpError, RateLimiter
+from ..infra.storage import atomic_write_json, file_lock
+from ..scoring import goal_count, parse_score_payload
 from .team_mapping import TeamMapper, normalize_name
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CHINA_TZ = timezone(timedelta(hours=8))
 
 
 def log(msg):
@@ -44,30 +49,113 @@ def _safe_date(value: str) -> str:
     return (value or "")[:10]
 
 
+def _valid_date(value: str) -> str:
+    text = _safe_date(value)
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return parsed.strftime("%Y-%m-%d")
+
+
+def _api_season(match_date: str, meta: dict) -> Optional[int]:
+    date = _valid_date(match_date)
+    if not date:
+        return None
+    parsed = datetime.strptime(date, "%Y-%m-%d")
+    league_id = _positive_id(meta.get("api_football"))
+    mode = meta.get("api_season_mode") or (
+        "split" if league_id in API_FOOTBALL_SPLIT_SEASON_LEAGUES else "calendar")
+    try:
+        split_month = int(meta.get("api_split_month",
+                                   API_FOOTBALL_SPLIT_SEASON_START_MONTH))
+    except (TypeError, ValueError):
+        return None
+    if not 1 <= split_month <= 12:
+        return None
+    year = parsed.year - 1 if mode == "split" and parsed.month < split_month \
+        else parsed.year
+    return year if year > 0 else None
+
+
+def _match_time_text(value: str) -> str:
+    text = str(value or "").strip()
+    for fmt in ("%H:%M", "%H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt).strftime("%H:%M")
+        except ValueError:
+            continue
+    return ""
+
+
+def _beijing_kickoff(value: str) -> Tuple[str, str]:
+    if not value:
+        return "", ""
+    try:
+        kickoff = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return "", ""
+    if kickoff.tzinfo is None:
+        kickoff = kickoff.replace(tzinfo=timezone.utc)
+    try:
+        local = kickoff.astimezone(CHINA_TZ)
+    except (OverflowError, ValueError):
+        return "", ""
+    return local.strftime("%Y-%m-%d"), local.strftime("%H:%M")
+
+
+def _positive_id(value) -> Optional[int]:
+    result = goal_count(value)
+    return result if result is not None and result > 0 else None
+
+
+def _mapping(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _fd_team_candidates(teams) -> List[Tuple[str, int]]:
+    candidates = []
+    if not isinstance(teams, list):
+        return candidates
+    for team in teams:
+        if not isinstance(team, dict):
+            continue
+        team_id = _positive_id(team.get("id"))
+        if team_id is None:
+            continue
+        for key in ("name", "shortName"):
+            name = str(team.get(key) or "").strip()
+            if name:
+                candidates.append((name, team_id))
+    return candidates
+
+
 def parse_fd_team_matches(payload: dict, team_id: int, before_date: str,
                           limit: int) -> Optional[Dict]:
     """解析 football-data.org /teams/{id}/matches"""
-    matches = (payload or {}).get("matches")
+    team_id = _positive_id(team_id)
+    if team_id is None:
+        return None
+    matches = _mapping(payload).get("matches")
     if not isinstance(matches, list):
         return None
     finished = []
     for item in matches:
         if not isinstance(item, dict):
             continue
-        if (item.get("status") or "").upper() != "FINISHED":
+        status = item.get("status")
+        if not isinstance(status, str) or status.upper() != "FINISHED":
             continue
-        date = _safe_date(item.get("utcDate"))
-        if before_date and date >= before_date:
+        date, _ = _beijing_kickoff(str(item.get("utcDate") or ""))
+        if not date or (before_date and date >= before_date):
             continue
-        score = (item.get("score") or {}).get("fullTime") or {}
-        try:
-            home_goals = int(score["home"])
-            away_goals = int(score["away"])
-        except (KeyError, TypeError, ValueError):
+        parsed_score = parse_score_payload(item.get("score"))
+        if parsed_score is None:
             continue
-        home_id = ((item.get("homeTeam") or {}).get("id"))
-        away_id = ((item.get("awayTeam") or {}).get("id"))
-        if team_id not in (home_id, away_id):
+        home_goals, away_goals = (int(value) for value in parsed_score[1].split(":"))
+        home_id = _positive_id(_mapping(item.get("homeTeam")).get("id"))
+        away_id = _positive_id(_mapping(item.get("awayTeam")).get("id"))
+        if home_id is None or away_id is None or team_id not in (home_id, away_id):
             continue
         was_home = home_id == team_id
         if was_home:
@@ -107,23 +195,31 @@ def parse_fd_team_matches(payload: dict, team_id: int, before_date: str,
 def parse_fd_h2h(payload: dict, home_id: int, before_date: str,
                  limit: int) -> Optional[Dict]:
     """解析 football-data.org /matches/{id}/head2head，按当前主队视角统计"""
-    matches = (payload or {}).get("matches")
+    home_id = _positive_id(home_id)
+    if home_id is None:
+        return None
+    matches = _mapping(payload).get("matches")
     if not isinstance(matches, list):
         return None
     rows = []
     for item in matches:
         if not isinstance(item, dict):
             continue
-        date = _safe_date(item.get("utcDate"))
-        if before_date and date >= before_date:
+        status = item.get("status")
+        if not isinstance(status, str) or status.upper() != "FINISHED":
             continue
-        score = (item.get("score") or {}).get("fullTime") or {}
-        try:
-            home_goals = int(score["home"])
-            away_goals = int(score["away"])
-        except (KeyError, TypeError, ValueError):
+        date, _ = _beijing_kickoff(str(item.get("utcDate") or ""))
+        if not date or (before_date and date >= before_date):
             continue
-        this_home = ((item.get("homeTeam") or {}).get("id"))
+        parsed_score = parse_score_payload(item.get("score"))
+        if parsed_score is None:
+            continue
+        home_goals, away_goals = (int(value) for value in parsed_score[1].split(":"))
+        this_home = _positive_id(_mapping(item.get("homeTeam")).get("id"))
+        this_away = _positive_id(_mapping(item.get("awayTeam")).get("id"))
+        if (this_home is None or this_away is None or
+                home_id not in (this_home, this_away)):
+            continue
         if this_home == home_id:
             scored, conceded = home_goals, away_goals
         else:
@@ -145,63 +241,172 @@ def parse_fd_h2h(payload: dict, home_id: int, before_date: str,
     }
 
 
-def parse_fd_opponent(payload: dict, known_id: int, known_is_home: bool,
-                      match_date: str) -> Optional[Tuple[str, int]]:
-    """从 football-data 同联赛赛程中推断未知对手。
-
-    只有在「同一天、已知球队在预期主/客一侧、且唯一命中」时才返回
-    (对手英文名, 对手ID)；否则返回 None，绝不接近似配对。
-    """
-    matches = (payload or {}).get("matches")
-    if not isinstance(matches, list) or not known_id or not match_date:
-        return None
-    found = {}
+def _fd_fixture_rows(payload: dict, competition: str = "") -> List[dict]:
+    matches = _mapping(payload).get("matches")
+    if not isinstance(matches, list):
+        return []
+    rows = []
     for item in matches:
         if not isinstance(item, dict):
             continue
-        if _safe_date(item.get("utcDate")) != match_date:
+        if competition:
+            code = _mapping(item.get("competition")).get("code")
+            if code != competition:
+                continue
+        date, kickoff = _beijing_kickoff(item.get("utcDate"))
+        home = _mapping(item.get("homeTeam"))
+        away = _mapping(item.get("awayTeam"))
+        home_id, away_id = _positive_id(home.get("id")), _positive_id(away.get("id"))
+        home_name = str(home.get("name") or home.get("shortName") or "").strip()
+        away_name = str(away.get("name") or away.get("shortName") or "").strip()
+        if not date or not home_id or not away_id or not home_name or not away_name:
             continue
-        home = item.get("homeTeam") or {}
-        away = item.get("awayTeam") or {}
-        actual_home = home.get("id") == known_id
-        if actual_home != known_is_home:
+        rows.append({
+            "fixture_id": _positive_id(item.get("id")), "date": date, "time": kickoff,
+            "home_id": home_id, "home_name": home_name,
+            "away_id": away_id, "away_name": away_name,
+        })
+    return rows
+
+
+def _api_fixture_rows(payload: dict, league_id: Optional[int] = None) -> List[dict]:
+    if league_id is not None:
+        league_id = _positive_id(league_id)
+        if league_id is None:
+            return []
+    items = _mapping(payload).get("response")
+    if not isinstance(items, list):
+        return []
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
             continue
-        other = away if known_is_home else home
-        name = other.get("name") or other.get("shortName")
-        other_id = other.get("id")
-        if not name or not other_id:
+        if league_id:
+            actual_league = _positive_id(_mapping(item.get("league")).get("id"))
+            if actual_league != league_id:
+                continue
+        fixture = _mapping(item.get("fixture"))
+        date, kickoff = _beijing_kickoff(fixture.get("date"))
+        teams = _mapping(item.get("teams"))
+        home = _mapping(teams.get("home"))
+        away = _mapping(teams.get("away"))
+        home_id, away_id = _positive_id(home.get("id")), _positive_id(away.get("id"))
+        home_name = str(home.get("name") or "").strip()
+        away_name = str(away.get("name") or "").strip()
+        if not date or not home_id or not away_id or not home_name or not away_name:
             continue
-        found[(str(name), int(other_id))] = True
-    if len(found) != 1:
+        rows.append({
+            "fixture_id": _positive_id(fixture.get("id")),
+            "date": date, "time": kickoff,
+            "home_id": home_id, "home_name": home_name,
+            "away_id": away_id, "away_name": away_name,
+        })
+    return rows
+
+
+def _unique_fixture(rows: List[dict], match_date: str, match_time: str = "",
+                    known_id: Optional[int] = None,
+                    known_is_home: Optional[bool] = None) -> Optional[dict]:
+    date = _valid_date(match_date)
+    if not date:
         return None
-    return next(iter(found))
+    kickoff = _match_time_text(match_time)
+    if match_time and not kickoff:
+        return None
+    candidates = []
+    fixture_ids = set()
+    for row in rows:
+        if row["date"] != date or (kickoff and row["time"] != kickoff):
+            continue
+        if known_id is not None:
+            if known_is_home and row["home_id"] != known_id:
+                continue
+            if known_is_home is False and row["away_id"] != known_id:
+                continue
+        fixture_id = row["fixture_id"]
+        if fixture_id is not None:
+            if fixture_id in fixture_ids:
+                continue
+            fixture_ids.add(fixture_id)
+        candidates.append(row)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def parse_fd_opponent(payload: dict, known_id: int, known_is_home: bool,
+                      match_date: str, match_time: str = "") -> Optional[Tuple[str, int]]:
+    """从 football-data 同联赛赛程推断未知对手，日期按 UTC+8 比赛日核对。
+
+    只有在「同一天、预期主客侧、唯一命中」时才返回 (对手英文名, 对手ID)；
+    提供开球时间时还必须同时命中，任何不确定情况均放弃。
+    """
+    row = _unique_fixture(_fd_fixture_rows(payload), match_date, match_time,
+                          known_id, known_is_home)
+    if not row:
+        return None
+    if known_is_home:
+        return row["away_name"], row["away_id"]
+    return row["home_name"], row["home_id"]
+
+
+def parse_api_opponent(payload: dict, known_id: int, known_is_home: bool,
+                       match_date: str, match_time: str = "",
+                       league_id: Optional[int] = None) -> Optional[Tuple[str, int]]:
+    """从 API-Football 联赛赛程推断未知对手，规则与 football-data 一致。"""
+    row = _unique_fixture(_api_fixture_rows(payload, league_id), match_date, match_time,
+                          known_id, known_is_home)
+    if not row:
+        return None
+    if known_is_home:
+        return row["away_name"], row["away_id"]
+    return row["home_name"], row["home_id"]
+
+
+def unique_fd_fixture(payload: dict, match_date: str, match_time: str = "",
+                      competition: str = "") -> Optional[dict]:
+    """双方都未映射时，只接受同联赛同比赛日且唯一的赛程。"""
+    if not _match_time_text(match_time):
+        return None
+    return _unique_fixture(_fd_fixture_rows(payload, competition), match_date, match_time)
+
+
+def unique_api_fixture(payload: dict, match_date: str, match_time: str = "",
+                       league_id: Optional[int] = None) -> Optional[dict]:
+    """双方都未映射时，只接受 API-Football 中唯一匹配的赛程。"""
+    if not _match_time_text(match_time):
+        return None
+    return _unique_fixture(_api_fixture_rows(payload, league_id), match_date, match_time)
+
 
 
 def parse_api_fixtures(payload: dict, team_id: int, before_date: str,
                        limit: int) -> Optional[Dict]:
     """解析 API-Football /fixtures?team=..."""
-    items = (payload or {}).get("response")
+    team_id = _positive_id(team_id)
+    if team_id is None:
+        return None
+    items = _mapping(payload).get("response")
     if not isinstance(items, list):
         return None
     finished = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        status = ((item.get("fixture") or {}).get("status") or {}).get("short")
-        if status not in ("FT", "AET", "PEN"):
+        fixture = _mapping(item.get("fixture"))
+        status = _mapping(fixture.get("status")).get("short")
+        # API-Football 的 goals 在加时/点球场景不是可靠的常规时间比分。
+        if status != "FT":
             continue
-        date = _safe_date((item.get("fixture") or {}).get("date"))
-        if before_date and date >= before_date:
+        date, _ = _beijing_kickoff(str(fixture.get("date") or ""))
+        if not date or (before_date and date >= before_date):
             continue
-        home_id = ((item.get("teams") or {}).get("home") or {}).get("id")
-        away_id = ((item.get("teams") or {}).get("away") or {}).get("id")
-        goals = item.get("goals") or {}
-        try:
-            home_goals = int(goals["home"])
-            away_goals = int(goals["away"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if team_id not in (home_id, away_id):
+        teams = _mapping(item.get("teams"))
+        home_id = _positive_id(_mapping(teams.get("home")).get("id"))
+        away_id = _positive_id(_mapping(teams.get("away")).get("id"))
+        goals = _mapping(item.get("goals"))
+        home_goals = goal_count(goals.get("home"))
+        away_goals = goal_count(goals.get("away"))
+        if (home_id is None or away_id is None or home_goals is None or
+                away_goals is None or team_id not in (home_id, away_id)):
             continue
         scored, conceded = (home_goals, away_goals) if home_id == team_id \
             else (away_goals, home_goals)
@@ -239,27 +444,32 @@ def parse_api_fixtures(payload: dict, team_id: int, before_date: str,
 def parse_api_h2h(payload: dict, home_id: int, before_date: str,
                   limit: int) -> Optional[Dict]:
     """解析 API-Football /fixtures/headtohead"""
-    items = (payload or {}).get("response")
+    home_id = _positive_id(home_id)
+    if home_id is None:
+        return None
+    items = _mapping(payload).get("response")
     if not isinstance(items, list):
         return None
     rows = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        status = ((item.get("fixture") or {}).get("status") or {}).get("short")
-        if status not in ("FT", "AET", "PEN"):
+        fixture = _mapping(item.get("fixture"))
+        status = _mapping(fixture.get("status")).get("short")
+        if status != "FT":
             continue
-        date = _safe_date((item.get("fixture") or {}).get("date"))
-        if before_date and date >= before_date:
+        date, _ = _beijing_kickoff(str(fixture.get("date") or ""))
+        if not date or (before_date and date >= before_date):
             continue
-        home_goals = ((item.get("goals") or {}).get("home"))
-        away_goals = ((item.get("goals") or {}).get("away"))
-        try:
-            home_goals = int(home_goals)
-            away_goals = int(away_goals)
-        except (TypeError, ValueError):
+        goals = _mapping(item.get("goals"))
+        home_goals = goal_count(goals.get("home"))
+        away_goals = goal_count(goals.get("away"))
+        teams = _mapping(item.get("teams"))
+        this_home = _positive_id(_mapping(teams.get("home")).get("id"))
+        this_away = _positive_id(_mapping(teams.get("away")).get("id"))
+        if (home_goals is None or away_goals is None or this_home is None or
+                this_away is None or home_id not in (this_home, this_away)):
             continue
-        this_home = ((item.get("teams") or {}).get("home") or {}).get("id")
         scored, conceded = (home_goals, away_goals) if this_home == home_id \
             else (away_goals, home_goals)
         rows.append({"date": date, "scored": scored, "conceded": conceded,
@@ -330,6 +540,7 @@ class RealStatsFetcher:
         # 已知缺口清单：到期前不再试探，到期后自动重试一次
         self._unavailable_path = PROJECT_ROOT / REAL_STATS_UNAVAILABLE_FILE
         self._raw_unavailable: Dict = {}
+        self._unavailable_base: Dict[str, Dict] = {}
         self._unav_leagues: Dict[str, dict] = {}
         self._unav_competitions: Dict[str, dict] = {}
         self._unav_teams: Dict[Tuple[str, str], dict] = {}
@@ -349,35 +560,52 @@ class RealStatsFetcher:
                 "接口失败或队名不在索引时自动切换（Key 仅从环境变量读取，不落盘）")
 
     # ---------- 日累计记账 ----------
-    def _load_ledger(self) -> int:
-        self.api_daily_calls = 0
+    def _read_ledger(self) -> Tuple[int, int]:
         try:
             payload = json.loads(self._ledger_path.read_text(encoding="utf-8"))
-            if payload.get("date") == time.strftime("%Y-%m-%d"):
-                self.api_daily_calls = max(0, int(payload.get("api_football_calls", 0)))
-                return max(0, int(payload.get("calls", 0)))
         except (OSError, ValueError, TypeError):
-            pass
-        return 0
+            return 0, 0
+        if not isinstance(payload, dict) or payload.get("date") != time.strftime("%Y-%m-%d"):
+            return 0, 0
+        counts = []
+        for key in ("calls", "api_football_calls"):
+            count = goal_count(payload.get(key, 0))
+            if count is None:
+                return 0, 0
+            counts.append(count)
+        return counts[0], counts[1]
+
+    def _load_ledger(self) -> int:
+        self.api_daily_calls = 0
+        self.daily_calls, self.api_daily_calls = self._read_ledger()
+        return self.daily_calls
 
     def _flush_ledger(self):
-        try:
-            self._ledger_path.parent.mkdir(parents=True, exist_ok=True)
-            self._ledger_path.write_text(
-                json.dumps({"date": time.strftime("%Y-%m-%d"),
-                            "calls": self.daily_calls,
-                            "api_football_calls": self.api_daily_calls},
-                           ensure_ascii=False),
-                encoding="utf-8")
-        except OSError:
-            pass
+        atomic_write_json(self._ledger_path, {
+            "date": time.strftime("%Y-%m-%d"),
+            "calls": self.daily_calls,
+            "api_football_calls": self.api_daily_calls,
+        })
 
     def _record_call(self, provider: str):
+        lock_path = self._ledger_path.with_name(self._ledger_path.name + ".lock")
+        try:
+            with file_lock(lock_path, timeout=30.0, stale_seconds=120.0):
+                calls, api_calls = self._read_ledger()
+                if calls >= REAL_STATS_DAILY_CALL_CAP:
+                    raise HttpError(ERROR_SKIPPED, "日累计调用预算已满")
+                if provider == "api_football" and api_calls >= API_FOOTBALL_DAILY_CAP:
+                    raise HttpError(ERROR_SKIPPED, "API-Football 日累计预算已满")
+                self.daily_calls = calls + 1
+                self.api_daily_calls = api_calls + int(provider == "api_football")
+                try:
+                    self._flush_ledger()
+                except OSError:
+                    self.daily_calls, self.api_daily_calls = calls, api_calls
+                    raise
+        except OSError as exc:
+            raise HttpError(ERROR_SKIPPED, "调用预算账本写入失败") from exc
         self.calls += 1
-        self.daily_calls += 1
-        if provider == "api_football":
-            self.api_daily_calls += 1
-        self._flush_ledger()
 
     @property
     def daily_left(self) -> int:
@@ -434,22 +662,69 @@ class RealStatsFetcher:
             for item in raw.get("teams_missing", [])
             if isinstance(item, dict) and item.get("team")
         }
+        self._unavailable_base = {
+            "leagues_without_source": {key: dict(value) for key, value in self._unav_leagues.items()},
+            "competition_restricted": {key: dict(value) for key, value in self._unav_competitions.items()},
+            "teams_missing": {key: dict(value) for key, value in self._unav_teams.items()},
+        }
+
+    @staticmethod
+    def _read_unavailable(path: Path) -> Dict:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    @staticmethod
+    def _unavailable_map(raw: Dict, key: str, id_key) -> Dict:
+        rows = raw.get(key)
+        if not isinstance(rows, list):
+            return {}
+        return {
+            (item[id_key] if key != "teams_missing" else
+             (item.get("league", ""), item[id_key])): item
+            for item in rows
+            if isinstance(item, dict) and item.get(id_key)
+        }
 
     def _save_unavailable(self):
         """回写清单（仅在新增/移除条目时调用），失败不影响主流程"""
-        if not self._raw_unavailable:
-            return
         try:
-            self._raw_unavailable["updated"] = self._today()
-            self._raw_unavailable["leagues_without_source"] = list(self._unav_leagues.values())
-            self._raw_unavailable["competition_restricted"] = list(self._unav_competitions.values())
-            self._raw_unavailable["teams_missing"] = list(self._unav_teams.values())
-            self._unavailable_path.parent.mkdir(parents=True, exist_ok=True)
-            self._unavailable_path.write_text(
-                json.dumps(self._raw_unavailable, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8")
-        except OSError:
+            self._write_unavailable()
+        except (OSError, TimeoutError):
             pass
+
+    def _write_unavailable(self):
+        lock_path = self._unavailable_path.with_name(self._unavailable_path.name + ".lock")
+        with file_lock(lock_path, timeout=30.0, stale_seconds=120.0):
+            current = self._read_unavailable(self._unavailable_path)
+            merged = {}
+            for key, id_key in (("leagues_without_source", "league"),
+                                ("competition_restricted", "competition"),
+                                ("teams_missing", "team")):
+                rows = self._unavailable_map(current, key, id_key)
+                for identity in self._unavailable_base.get(key, {}):
+                    if identity not in self._current_unavailable(key):
+                        rows.pop(identity, None)
+                rows.update(self._current_unavailable(key))
+                merged[key] = list(rows.values())
+            merged.update({"updated": self._today(),
+                           "note": current.get("note", "已知缺口清单：到期后自动重新试探。")})
+            atomic_write_json(self._unavailable_path, merged, indent=2)
+            self._raw_unavailable = merged
+            self._unavailable_base = {
+                key: {identity: dict(value) for identity, value in
+                      self._current_unavailable(key).items()}
+                for key in ("leagues_without_source", "competition_restricted", "teams_missing")
+            }
+
+    def _current_unavailable(self, key: str) -> Dict:
+        if key == "leagues_without_source":
+            return self._unav_leagues
+        if key == "competition_restricted":
+            return self._unav_competitions
+        return self._unav_teams
 
     def _entry_active(self, entry: dict) -> bool:
         """未到期即视为已结案缺口；到期后自动重新试探"""
@@ -457,15 +732,16 @@ class RealStatsFetcher:
         return revisit > self._today()
 
     def _api_ready(self, meta: dict) -> bool:
-        """该联赛是否可用 API-Football 兜底"""
-        return bool(meta.get("api_football") and self.api_key and not self.api_disabled)
+        """该联赛是否可用 API-Football 兜底；回放模式不要求 Key。"""
+        return bool(meta.get("api_football") and not self.api_disabled and
+                    (self.api_key or self.http.replay_dir is not None))
 
     def known_skip_reason(self, match) -> str:
         """命中了未到期的已知缺口则返回原因；返回空串表示需要正常抓取。
 
         配置了 API-Football Key 时，football-data 侧的联赛/套餐/球队缺口改为
         走 API-Football 重试，不再因旧清单直接跳过。"""
-        if not self.available:
+        if not self.available or self.http.replay_dir is not None:
             return ""
         league = getattr(match, "league", "")
         meta = self.mapper.league_meta(league)
@@ -532,14 +808,14 @@ class RealStatsFetcher:
         try:
             if not path.exists() or time.time() - path.stat().st_mtime > REAL_STATS_CACHE_TTL:
                 return None
-            return json.loads(path.read_text(encoding="utf-8"))
+            payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        return payload if isinstance(payload, dict) else None
 
     def _write_cache(self, path: Path, payload: dict):
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            atomic_write_json(path, payload)
         except OSError:
             pass
 
@@ -685,9 +961,8 @@ class RealStatsFetcher:
                                   {}, "team_index")
         if index is None:
             return "none"
-        teams = (index or {}).get("teams") or []
-        names = [(t.get("name", ""), t.get("id")) for t in teams]
-        names += [(t.get("shortName", ""), t.get("id")) for t in teams]
+        teams = _mapping(index).get("teams")
+        names = _fd_team_candidates(teams)
         home_id = self.mapper.match_payload_team(home_alias["aliases"], names)
         away_id = self.mapper.match_payload_team(away_alias["aliases"], names)
         if not home_id or not away_id:
@@ -750,12 +1025,8 @@ class RealStatsFetcher:
             home_alias = self.mapper.resolve(match.league, match.home_team)
             away_alias = self.mapper.resolve(match.league, match.away_team)
             if not home_alias or not away_alias:
-                if provider == "football_data" and bool(home_alias) != bool(away_alias):
-                    # 恰好一侧未映射：运行时用同联赛赛程反推对手并自动补别名
-                    candidates.append((1, "none", idx, match))
-                    continue
-                self._plan[num] = "skip"
-                self._plan_reason[num] = "别名未映射"
+                # 赛程可唯一反推时允许一侧或双方缺别名进入本轮，学习后再解析球队
+                candidates.append((1, "autofill", idx, match, provider))
                 continue
             try:
                 cover = self._cache_cover(provider, meta, home_alias, away_alias, match)
@@ -769,7 +1040,7 @@ class RealStatsFetcher:
                 self._plan[num] = "skip"
                 self._plan_reason[num] = "数据源中无此队"
             else:
-                candidates.append((0 if index_cached else 1, cover, idx, match))
+                candidates.append((0 if index_cached else 1, cover, idx, match, provider))
 
         covered_leagues = {
             getattr(m, "league", "") for m in matches
@@ -778,7 +1049,7 @@ class RealStatsFetcher:
         rank = {"none": 0, "partial": 1, "form_only": 2}
 
         def _priority(item):
-            index_cached_rank, cover, idx, match = item
+            index_cached_rank, cover, idx, match, _provider = item
             league_fresh = 0 if match.league not in covered_leagues else 1
             return (index_cached_rank, league_fresh, rank.get(cover, 3), idx)
 
@@ -789,26 +1060,32 @@ class RealStatsFetcher:
             call_cap = 0
         else:
             call_cap = min(REAL_STATS_MAX_CALLS_PER_RUN, self.daily_left)
-            if self.api_key:
-                call_cap = min(call_cap, self.api_daily_left)
-        cost_by_cover = {"none": 4, "partial": 3, "form_only": 2}
+        cost_by_cover = {"none": 4, "partial": 3, "form_only": 2, "autofill": 6}
         selected = 0
         spent_calls = 0
+        spent_api_calls = 0
         index_counted = set()
-        for index_cached_rank, cover, idx, match in candidates:
+        for index_cached_rank, cover, idx, match, provider in candidates:
             num = getattr(match, "match_num", "") or getattr(match, "match_id", "")
             estimate = cost_by_cover.get(cover, 4)
             if index_cached_rank and match.league not in index_counted:
                 estimate += 1
-            if selected >= match_cap or spent_calls + estimate > call_cap:
+            api_limited = (provider == "api_football" and
+                           spent_api_calls + estimate > self.api_daily_left)
+            if selected >= match_cap or spent_calls + estimate > call_cap or api_limited:
                 self._plan[num] = "skip"
-                self._plan_reason[num] = ("今日额度已满" if call_cap == 0
-                                          else "超本轮调用预算")
+                if api_limited:
+                    self._plan_reason[num] = "API-Football 今日额度已满"
+                else:
+                    self._plan_reason[num] = ("今日额度已满" if call_cap == 0
+                                              else "超本轮调用预算")
                 continue
             self._plan[num] = "network"
             self._plan_reason[num] = f"网络新抓({cover})"
             selected += 1
             spent_calls += estimate
+            if provider == "api_football":
+                spent_api_calls += estimate
             index_counted.add(match.league)
         self._plan_active = True
 
@@ -829,10 +1106,10 @@ class RealStatsFetcher:
         num = getattr(match, "match_num", "") or getattr(match, "match_id", "")
         return self._transport.get(num, "")
 
-    def _should_degrade(self) -> bool:
+    def _should_degrade(self, provider: str = "") -> bool:
         """剩余额度接近上限时降级：只保留近期战绩，放弃交锋这类次要请求"""
         left = min(self.run_calls_left, self.daily_left)
-        if self.api_key:
+        if provider == "api_football":
             left = min(left, self.api_daily_left)
         if left < REAL_STATS_DEGRADE_CALLS_LEFT:
             if not self._degraded:
@@ -846,8 +1123,10 @@ class RealStatsFetcher:
     def _provider_for(self, meta: dict) -> Optional[str]:
         """选源顺序：football-data（未受限）→ API-Football 兜底"""
         code = meta.get("football_data")
-        fd_ok = bool(code and self.fd_token and not self.fd_disabled)
-        if fd_ok:
+        replay = self.http.replay_dir is not None
+        fd_ok = bool(code and (self.fd_token or replay) and
+                     (replay or not self.fd_disabled))
+        if fd_ok and not replay:
             entry = self._unav_competitions.get(code)
             if (entry and self._entry_active(entry)) or code in self._denied_competitions:
                 fd_ok = False
@@ -860,33 +1139,39 @@ class RealStatsFetcher:
     def _fd_team_index(self, code: str) -> Optional[List[dict]]:
         payload = self._request("football_data", f"/competitions/{code}/teams", {},
                                 kind="team_index")
-        teams = (payload or {}).get("teams")
+        teams = _mapping(payload).get("teams")
         return teams if isinstance(teams, list) else None
 
-    def _api_team_id(self, aliases: List[str]) -> Optional[int]:
-        """API-Football 队名 -> 球队 ID；命中与确认未命中都写入内存缓存。
-
-        - 别名级负结果缓存：接口返回了有效响应但该别名无匹配时记录 None，
-          下一场同队不再重复搜索，节省 /teams?search 免费额度；
-        - 网络失败/额度不足（payload 为 None）不写负缓存，保留重试机会；
-        - 整队级缓存：同一组别名只要确认过结果（含未命中）就直接复用。
-        """
+    def _api_team_id(self, aliases: List[str], meta: Optional[dict] = None,
+                     match_date: str = "") -> Optional[int]:
+        """API-Football 队名 -> 球队 ID；搜索与候选均受联赛/赛季约束。"""
+        meta = meta or {}
+        league_id = _positive_id(meta.get("api_football"))
+        season = _api_season(match_date, meta) if match_date else None
+        if league_id is None or season is None:
+            return None
+        scope = f"{league_id}:{season}"
         normalized = {normalize_name(alias) for alias in aliases if alias}
-        team_key = "api_team_id|" + "|".join(sorted(normalized))
+        team_key = "api_team_id|" + scope + "|" + "|".join(sorted(normalized))
         if team_key in self._memory:
             return self._memory[team_key]
 
         request_failed = False
         for alias in aliases:
-            key = f"api_team|{normalize_name(alias)}"
+            key = f"api_team|{scope}|{normalize_name(alias)}"
             if key in self._memory:
                 value = self._memory[key]
                 if value:
                     self._memory[team_key] = value
                     return value
                 continue
-            payload = self._request("api_football", "/teams",
-                                    {"search": alias}, kind="team_search")
+            params = {"search": alias}
+            if league_id:
+                params["league"] = league_id
+            if season:
+                params["season"] = season
+            payload = self._request("api_football", "/teams", params,
+                                    kind="team_search")
             if payload is None:
                 request_failed = True
                 continue
@@ -896,15 +1181,22 @@ class RealStatsFetcher:
                 continue
             candidates = []
             for item in teams:
-                team = (item or {}).get("team") or {}
-                if team.get("id") and team.get("name"):
-                    candidates.append((team["name"], team["id"]))
+                if not isinstance(item, dict):
+                    continue
+                team = _mapping(item.get("team"))
+                league = _mapping(item.get("league"))
+                if league_id and (_positive_id(league.get("id")) != league_id or
+                                  _positive_id(league.get("season")) != season):
+                    continue
+                team_id = _positive_id(team.get("id"))
+                name = str(team.get("name") or "").strip()
+                if team_id is not None and name:
+                    candidates.append((name, team_id))
             hit = self.mapper.match_payload_team(aliases, candidates) if candidates else None
             if hit:
                 self._memory[key] = int(hit)
                 self._memory[team_key] = int(hit)
                 return int(hit)
-            # 有效响应但无匹配：负结果缓存，避免重复消耗额度
             self._memory[key] = None
 
         if not request_failed:
@@ -912,7 +1204,7 @@ class RealStatsFetcher:
         return None
 
     def _resolve_team(self, meta: dict, league: str, team_cn: str,
-                      provider: str) -> Optional[dict]:
+                      provider: str, match_date: str = "") -> Optional[dict]:
         alias = self.mapper.resolve(league, team_cn)
         if not alias:
             return None
@@ -923,55 +1215,138 @@ class RealStatsFetcher:
             teams = self._fd_team_index(code)
             if not teams:
                 return None
-            names = [(team.get("name", ""), team.get("id")) for team in teams]
-            names += [(team.get("shortName", ""), team.get("id")) for team in teams]
+            names = _fd_team_candidates(teams)
             hit = self.mapper.match_payload_team(alias["aliases"], names)
             return {"id": int(hit)} if hit else None
-        team_id = self._api_team_id(alias["aliases"])
+        team_id = self._api_team_id(alias["aliases"], meta, match_date)
         return {"id": team_id} if team_id else None
 
-    def _learn_opponent_alias(self, match, meta: dict, home_alias: Optional[dict],
-                              away_alias: Optional[dict]) -> bool:
-        """一侧球队未收录时，用同联赛同日赛程反推对手英文名并写回别名表。
+    def _learn_opponent_alias(self, match, meta: dict,
+                              home_alias: Optional[dict],
+                              away_alias: Optional[dict],
+                              provider: Optional[str] = None) -> bool:
+        """从唯一赛程学习缺失别名；一侧已知按主客侧反推，双方未知按开球时间锁定。
 
-        仅在 football-data 返回的赛程里「同一天、已知球队在预期一侧、唯一命中」
-        时学习；任何不确定情况均放弃，绝不猜测或伪造映射。
+        赛程日期统一换算为 UTC+8 比赛日。来源、球队 ID、场次 ID 与匹配证据
+        一并写入学习表；日期、主客侧、联赛或开球时间不能唯一确认时直接放弃。
         """
-        code = meta.get("football_data")
-        if not code:
+        if home_alias and away_alias:
             return False
+        provider = provider or (
+            "football_data" if meta.get("football_data") else
+            "api_football" if meta.get("api_football") else "")
+        if provider not in ("football_data", "api_football"):
+            return False
+        date = _valid_date(getattr(match, "match_date", ""))
+        time_text = getattr(match, "match_time", "")
+        kickoff = _match_time_text(time_text)
+        if not date or (time_text and not kickoff):
+            return False
+        both_unknown = not home_alias and not away_alias
+        if both_unknown and not kickoff:
+            return False
+
+        fixture = None
+        found = None
+        known_id = None
         known_is_home = bool(home_alias)
-        known_alias = home_alias or away_alias
-        if not known_alias:
-            return False
-        teams = self._fd_team_index(code)
-        if not teams:
-            return False
-        names = [(team.get("name", ""), team.get("id")) for team in teams]
-        names += [(team.get("shortName", ""), team.get("id")) for team in teams]
-        known_id = self.mapper.match_payload_team(known_alias["aliases"], names)
-        if not known_id:
-            return False
-        date = _safe_date(getattr(match, "match_date", ""))
-        if not date:
-            return False
-        payload = self._request(
-            "football_data", "/matches",
-            {"competitions": code, "dateFrom": date, "dateTo": date},
-            kind="fixtures")
-        found = parse_fd_opponent(payload, int(known_id), known_is_home, date)
+        if provider == "football_data":
+            code = meta.get("football_data")
+            if not code:
+                return False
+            if not both_unknown:
+                known_alias = home_alias or away_alias
+                teams = self._fd_team_index(code)
+                if not teams:
+                    return False
+                names = _fd_team_candidates(teams)
+                known_id = self.mapper.match_payload_team(known_alias["aliases"], names)
+                if not known_id:
+                    return False
+            payload = self._request(
+                "football_data", "/matches",
+                {"competitions": code, "dateFrom": _shift_date(date, -1),
+                 "dateTo": _shift_date(date, 1)}, kind="fixtures")
+            if both_unknown:
+                fixture = unique_fd_fixture(payload, date, kickoff, code)
+            else:
+                fixture = _unique_fixture(_fd_fixture_rows(payload, code), date,
+                                          kickoff, int(known_id), known_is_home)
+        else:
+            league_id = _positive_id(meta.get("api_football"))
+            season = _api_season(date, meta)
+            if not league_id or not season:
+                return False
+            if not both_unknown:
+                known_alias = home_alias or away_alias
+                known_id = self._api_team_id(known_alias["aliases"], meta, date)
+                if not known_id:
+                    return False
+            payload = self._request(
+                "api_football", "/fixtures",
+                {"league": league_id, "season": season, "date": date,
+                 "timezone": "Asia/Shanghai"}, kind="fixtures")
+            if both_unknown:
+                fixture = unique_api_fixture(payload, date, kickoff, league_id)
+            else:
+                fixture = _unique_fixture(_api_fixture_rows(payload, league_id), date,
+                                          kickoff, int(known_id), known_is_home)
+
+        if fixture and not both_unknown:
+            found = (fixture["away_name"], fixture["away_id"]) if known_is_home \
+                else (fixture["home_name"], fixture["home_id"])
+
+        evidence = {"match_date": date, "match_time": kickoff,
+                    "matched_by": "unique_fixture" if both_unknown else "known_side"}
+        if fixture:
+            evidence["fixture_id"] = fixture.get("fixture_id")
+        if both_unknown:
+            if not fixture:
+                return False
+            learned_count = 0
+            for side in ("home", "away"):
+                cn_name = getattr(match, f"{side}_team")
+                side_evidence = dict(evidence)
+                side_evidence.update({
+                    "side": side,
+                    "counterpart": getattr(match, "away_team" if side == "home" else "home_team"),
+                })
+                learned = self.mapper.learn(
+                    match.league, cn_name, [fixture[f"{side}_name"]], source=provider,
+                    source_id=fixture[f"{side}_id"], evidence=side_evidence)
+                if learned:
+                    learned_count += 1
+                    if provider == "api_football":
+                        learned_id = int(fixture[f"{side}_id"])
+                        normalized = {normalize_name(fixture[f"{side}_name"])}
+                        scope = f"{_positive_id(meta.get('api_football'))}:{_api_season(date, meta)}"
+                        self._memory["api_team_id|" + scope + "|" +
+                                     "|".join(sorted(normalized))] = learned_id
+                    log(f"[INFO] 自动学习别名：{match.league} {cn_name} -> "
+                        f"{fixture[f'{side}_name']} (id {fixture[f'{side}_id']})")
+            self.stats["learned_aliases"] += learned_count
+            return bool(self.mapper.resolve(match.league, match.home_team)
+                        and self.mapper.resolve(match.league, match.away_team))
         if not found:
             return False
+
         name, opponent_id = found
         unknown_cn = match.away_team if known_is_home else match.home_team
+        evidence.update({
+            "known_team": match.home_team if known_is_home else match.away_team,
+            "known_side": "home" if known_is_home else "away",
+            "known_source_id": int(known_id),
+        })
         learned = self.mapper.learn(
-            match.league, unknown_cn, [name], source="football_data",
-            source_id=opponent_id,
-            evidence={"match_date": date,
-                      "known_team": match.home_team if known_is_home else match.away_team,
-                      "known_side": "home" if known_is_home else "away"})
+            match.league, unknown_cn, [name], source=provider,
+            source_id=opponent_id, evidence=evidence)
         if learned:
             self.stats["learned_aliases"] += 1
+            if provider == "api_football":
+                normalized = {normalize_name(name)}
+                scope = f"{_positive_id(meta.get('api_football'))}:{_api_season(date, meta)}"
+                self._memory["api_team_id|" + scope + "|" +
+                             "|".join(sorted(normalized))] = int(opponent_id)
             log(f"[INFO] 自动学习别名：{match.league} {unknown_cn} -> "
                 f"{name} (id {opponent_id})")
         return learned
@@ -1033,15 +1408,26 @@ class RealStatsFetcher:
 
         home_alias = self.mapper.resolve(match.league, match.home_team)
         away_alias = self.mapper.resolve(match.league, match.away_team)
-        if provider == "football_data" and bool(home_alias) != bool(away_alias):
-            self._learn_opponent_alias(match, meta, home_alias, away_alias)
+        if not home_alias or not away_alias:
+            self._learn_opponent_alias(match, meta, home_alias, away_alias, provider)
+            home_alias = self.mapper.resolve(match.league, match.home_team)
+            away_alias = self.mapper.resolve(match.league, match.away_team)
 
-        home = self._resolve_team(meta, match.league, match.home_team, provider)
-        away = self._resolve_team(meta, match.league, match.away_team, provider)
+        home = self._resolve_team(meta, match.league, match.home_team, provider,
+                                  match.match_date)
+        away = self._resolve_team(meta, match.league, match.away_team, provider,
+                                  match.match_date)
         if provider == "football_data" and (not home or not away) and self._api_ready(meta):
             # football-data 索引缺队（如升班马）时整场切换到 API-Football
-            api_home = self._resolve_team(meta, match.league, match.home_team, "api_football")
-            api_away = self._resolve_team(meta, match.league, match.away_team, "api_football")
+            api_home_alias = self.mapper.resolve(match.league, match.home_team)
+            api_away_alias = self.mapper.resolve(match.league, match.away_team)
+            if not api_home_alias or not api_away_alias:
+                self._learn_opponent_alias(match, meta, api_home_alias,
+                                           api_away_alias, "api_football")
+            api_home = self._resolve_team(meta, match.league, match.home_team,
+                                          "api_football", match.match_date)
+            api_away = self._resolve_team(meta, match.league, match.away_team,
+                                          "api_football", match.match_date)
             if api_home and api_away:
                 log(f"[INFO] {num} 球队不在 football-data 索引，改用 API-Football 兜底")
                 home, away, provider = api_home, api_away, "api_football"
@@ -1077,10 +1463,10 @@ class RealStatsFetcher:
                     kind="team_matches")
                 parsed = parse_fd_team_matches(payload, team_id, before,
                                                REAL_STATS_FORM_MATCHES)
-                if parsed is None and self.api_key and not self.api_disabled:
+                if parsed is None and self._api_ready(meta):
                     aliases = self.mapper.resolve(match.league,
                                                   getattr(match, "home_team" if side == "home" else "away_team"))["aliases"]
-                    api_id = self._api_team_id(aliases)
+                    api_id = self._api_team_id(aliases, meta, match.match_date)
                     if api_id:
                         api_payload = self._request(
                             "api_football", "/fixtures",
@@ -1127,7 +1513,7 @@ class RealStatsFetcher:
         provider = info.get("provider")
         before = _safe_date(getattr(match, "match_date", ""))
         parsed = None
-        if self._should_degrade():
+        if self._should_degrade(provider):
             self._memory[key] = None
             return None
 
@@ -1144,12 +1530,14 @@ class RealStatsFetcher:
                     {"limit": REAL_STATS_H2H_MATCHES}, kind="h2h")
                 parsed = parse_fd_h2h(detail, info["home_id"], before,
                                       REAL_STATS_H2H_MATCHES)
-            if parsed is None and self.api_key and not self.api_disabled:
+            if parsed is None and self._api_ready(meta):
                 home_alias = self.mapper.resolve(match.league, match.home_team)
                 away_alias = self.mapper.resolve(match.league, match.away_team)
                 if home_alias and away_alias:
-                    home_api = self._api_team_id(home_alias["aliases"])
-                    away_api = self._api_team_id(away_alias["aliases"])
+                    home_api = self._api_team_id(home_alias["aliases"], meta,
+                                                 match.match_date)
+                    away_api = self._api_team_id(away_alias["aliases"], meta,
+                                                 match.match_date)
                     if home_api and away_api:
                         api_payload = self._request(
                             "api_football", "/fixtures/headtohead",
@@ -1223,12 +1611,20 @@ def _shift_date(date_text: str, days: int) -> str:
 
 
 def _find_fixture(payload: dict, home_id: int, away_id: int) -> Optional[int]:
-    matches = (payload or {}).get("matches")
+    home_id = _positive_id(home_id)
+    away_id = _positive_id(away_id)
+    if home_id is None or away_id is None:
+        return None
+    matches = _mapping(payload).get("matches")
     if not isinstance(matches, list):
         return None
+    fixture_ids = set()
     for item in matches:
-        home = ((item.get("homeTeam") or {}).get("id"))
-        away = ((item.get("awayTeam") or {}).get("id"))
-        if home == home_id and away == away_id:
-            return item.get("id")
-    return None
+        if not isinstance(item, dict):
+            continue
+        home = _positive_id(_mapping(item.get("homeTeam")).get("id"))
+        away = _positive_id(_mapping(item.get("awayTeam")).get("id"))
+        fixture_id = _positive_id(item.get("id"))
+        if home == home_id and away == away_id and fixture_id is not None:
+            fixture_ids.add(fixture_id)
+    return fixture_ids.pop() if len(fixture_ids) == 1 else None

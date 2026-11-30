@@ -4,6 +4,7 @@
 None，由分析层跳过天气维度，不使用“当前天气”或默认城市冒充比赛天气。
 """
 import json
+import math
 import time
 import urllib.parse
 import urllib.request
@@ -252,6 +253,12 @@ class WeatherFetcher:
             code = int(hourly["weather_code"][index])
         except (KeyError, IndexError, TypeError, ValueError):
             log(f"[WARN] 获取 {city} 开赛天气失败: 数据字段格式异常")
+            self._weather_cache[cache_key] = None
+            return None
+
+        if (not all(math.isfinite(value) for value in (temp, wind, precip)) or
+                wind < 0 or precip < 0):
+            log(f"[WARN] 获取 {city} 开赛天气失败: 数值超出合法范围")
             self._weather_cache[cache_key] = None
             return None
 

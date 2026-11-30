@@ -29,7 +29,7 @@ class Match:
     match_date: str  # YYYY-MM-DD
     match_time: str  # HH:MM:SS
     status: str  # Selling, Closed, etc.
-    
+
     # 赔率数据
     had_odds: Dict[str, float] = field(default_factory=dict)  # 胜平负: {h, d, a}
     hhad_odds: Dict[str, float] = field(default_factory=dict)  # 让球胜平负: {h, d, a, line}
@@ -43,7 +43,7 @@ class Match:
     # 空字典表示接口未返回比分赔率，不生成比分推荐（不推断、不填充）
     crs_odds: Dict[str, float] = field(default_factory=dict)
     external_odds: Optional[EuroOdds] = None  # 第二路欧赔（可缺失）
-    
+
     # 分析数据
     analysis_score: float = 0.0  # 综合评分
     confidence: float = 0.0  # 综合置信度（排序分，非概率）
@@ -145,6 +145,31 @@ class ScorePick:
 
 
 @dataclass
+class MixedLeg:
+    """混合过关参考组合的一条腿（同一场只出现一次、只选一个玩法）"""
+    match: Match
+    market: str  # had / hhad / crs
+    market_label: str  # 胜平负 / 让球胜平负 -1 / 比分
+    pick: str  # h/d/a；比分玩法为空
+    pick_desc: str  # 主胜/平局/客胜；比分为比分标签
+    odds: float
+    probability: float  # 该玩法去水归一化后的单腿概率
+    reason: str = ""  # 高概率腿 / 比分低赔 / 高赔博冷 等
+
+
+@dataclass
+class MixedParlay:
+    """混合过关参考组合：投入 0 元，不占资金、不参与三注"""
+    legs: List[MixedLeg] = field(default_factory=list)
+    total_odds: float = 1.0
+    win_probability: float = 0.0  # 各腿概率连乘（近似，非历史命中率）
+    nominal_return: float = 0.0  # 按总预算测算的名义回报，仅参考
+    status: str = "ok"  # ok / insufficient
+    note: str = ""
+    max_legs_by_rule: int = 4  # 含比分玩法时的官方关数上限
+
+
+@dataclass
 class BettingStrategy:
     """投注策略"""
     total_budget: float = 100.0
@@ -157,6 +182,8 @@ class BettingStrategy:
     # 比分参考：独立板块，不占资金、不进串关，对四注票数值无任何影响
     score_picks: List[ScorePick] = field(default_factory=list)
     score_notes: List[str] = field(default_factory=list)
+    # 混合过关参考组合：独立板块，投入 0 元，对三注数值无任何影响
+    mixed_parlay: Optional[MixedParlay] = None
 
 
 @dataclass

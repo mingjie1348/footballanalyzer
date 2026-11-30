@@ -2,6 +2,7 @@
 竞彩足球分析系统 - 主程序
 """
 import argparse
+import math
 import os
 import sys
 from datetime import datetime
@@ -10,6 +11,7 @@ from pathlib import Path
 from .models import AnalysisReport
 from .config import (
     EURO_ODDS_SOURCE_NAME, SNAPSHOT_ENABLED, ACTIVE_WEIGHT_PROFILE, REPORT_DIR,
+    BETTING_ALLOCATION_TEXT,
 )
 from .data_fetchers.sporttery import SportteryFetcher
 from .data_fetchers.euro_odds import EuroOddsFetcher
@@ -67,8 +69,8 @@ def get_budget_input():
             if not budget_str:
                 budget_str = "100"
             budget = float(budget_str)
-            if budget <= 0:
-                log("[错误] 金额必须大于0，请重新输入")
+            if not math.isfinite(budget) or budget < 1:
+                log("[错误] 金额必须为有效数字且至少为 1 元，请重新输入")
                 continue
             if budget > 10000:
                 log("[警告] 金额较大，确认继续吗？(y/n)")
@@ -107,15 +109,15 @@ def main(argv=None) -> int:
     # 获取投资金额：--budget 优先，否则交互输入
     budget = args.budget
     if budget is not None:
-        if budget <= 0:
-            log(f"[ERROR] --budget 必须大于 0，当前为 {budget}")
+        if not math.isfinite(budget) or budget < 1:
+            log(f"[ERROR] --budget 必须为有效数字且至少为 1 元，当前为 {budget}")
             return EXIT_NO_DATA
         log(f"[INFO] 投资金额: {budget:.0f}元（命令行指定）")
     else:
         budget = get_budget_input()
         log(f"[INFO] 投资金额: {budget:.0f}元")
     log("")
-    
+
     # 1. 抓取竞彩数据；fixture 模式下直接读取离线固定输入
     fixture_mode = bool(args.fixture_dir)
     fixture_origins = {}
@@ -164,7 +166,7 @@ def main(argv=None) -> int:
             # 第二路源任何异常都不影响主流程
             log(f"[WARN] 第二路欧赔加载失败，退回仅使用竞彩赔率: {e}")
     log("")
-    
+
     # 2. 多维度分析
     log("[2/4] 多维度分析比赛...")
     analyzer = MatchAnalyzer()
@@ -189,7 +191,7 @@ def main(argv=None) -> int:
     except Exception as e:
         log(f"[WARN] 真实数据统计汇总失败: {e}")
     log("")
-    
+
     # 3. 生成策略
     log("[3/4] 生成投注策略...")
     strategy_gen = StrategyGenerator(total_budget=budget)
@@ -214,7 +216,7 @@ def main(argv=None) -> int:
             "延期/取消/腰斩/中断的场次不结算，不计入比分板块统计",
             "竞彩为娱乐性质，请理性投注，切勿超出可承受范围",
             "本分析仅供参考，不构成任何投注建议",
-            "<strong>投资策略</strong>: 三注正选 2串1 / 3串1 / 4串1（资金 50% / 40% / 10%）"
+            f"<strong>投资策略</strong>: 三注正选 2串1 / 3串1 / 4串1（资金 {BETTING_ALLOCATION_TEXT}）"
             " + 参考 5串1（仅供推荐、不投入资金）；剔除强分歧后按综合置信度排序，"
             "三注正选依次取不重合场次，某注剩余场次不足时不下注、不降级，"
             "并写明“需要 N 场、剩余 M 场”",
@@ -233,13 +235,13 @@ def main(argv=None) -> int:
             *[f"<strong>真实球队数据</strong>: {line}" for line in real_summary],
         ],
     )
-    
+
     generator = HTMLReportGenerator()
 
     # 报告统一输出到 reports/（或 --output-dir 指定目录），历史文件保留不被覆盖
     output_dir = _resolve_output_dir(args.output_dir)
     output_file = str(
-        output_dir / f"竞彩策略分析_{datetime.now().strftime('%Y%m%d_%H%M%S')}.html"
+        output_dir / f"竞彩策略分析_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.html"
     )
 
     try:

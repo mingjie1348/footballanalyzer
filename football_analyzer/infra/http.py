@@ -19,8 +19,11 @@ import time
 import urllib.error
 import urllib.request
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, Optional
+
+from .storage import atomic_write_json
 
 ERROR_NETWORK = "network"
 ERROR_TIMEOUT = "timeout"
@@ -247,12 +250,20 @@ class HttpClient:
         return payload if isinstance(payload, dict) else None
 
     @staticmethod
+    def _validated(payload: dict, validator: Optional[Callable[[dict], bool]]) -> bool:
+        if validator is None:
+            return True
+        try:
+            return bool(validator(payload))
+        except Exception:
+            return False
+
+    @staticmethod
     def write_json_cache(path: Optional[Path], payload: dict):
         if path is None or not isinstance(payload, dict):
             return
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            atomic_write_json(path, payload)
         except OSError:
             pass
 
@@ -284,8 +295,7 @@ class HttpClient:
             "body": payload if payload is not None else text,
         }
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+            atomic_write_json(path, entry)
         except OSError:
             pass
 
@@ -297,7 +307,24 @@ class HttpClient:
             entry = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        return entry if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            return None
+        if (entry.get("source") != self.source or entry.get("kind") != kind
+                or entry.get("url") != url):
+            return None
+        recorded_at = str(entry.get("recorded_at") or "").strip()
+        try:
+            datetime.fromisoformat(recorded_at.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        try:
+            raw_status = entry.get("status")
+            if isinstance(raw_status, bool) or not isinstance(raw_status, (int, str)):
+                return None
+            status = int(raw_status)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return entry if 200 <= status < 300 else None
 
     # ---------- 主流程 ----------
     def request(self, url: str, *, kind: str, headers: Optional[Dict] = None,
@@ -311,7 +338,7 @@ class HttpClient:
         cache_path = Path(cache_path) if cache_path else None
 
         cached = self.read_json_cache(cache_path, ttl)
-        if cached is not None:
+        if cached is not None and self._validated(cached, cache_validate):
             self.stats.record(self.source, kind, cache_hits=1, status="cache")
             if self.record_dir is not None:
                 self._write_record(kind, url, 200, cached, None, "disk_cache")
@@ -332,16 +359,24 @@ class HttpClient:
                     from_negative=True, status="negative")
 
         replayed = self._replay(kind, url)
-        if replayed is not None:
+        if replayed is None:
+            if self.replay_dir is not None:
+                self.stats.record(self.source, kind, status="fixture_missing")
+                return HttpResult(
+                    error=HttpError(ERROR_FIXTURE_MISSING, "回放记录缺失或损坏"),
+                    status="fixture_missing")
+        else:
             body = replayed.get("body")
             payload = body if isinstance(body, dict) else None
             text = body if isinstance(body, str) else None
             error = None
             if expect_json and payload is None:
                 error = HttpError(ERROR_PARSE, "录制响应不是 JSON 对象")
+            elif expect_json and not self._validated(payload, cache_validate):
+                error = HttpError(ERROR_PARSE, "录制响应未通过校验")
             self.stats.record(self.source, kind, calls=1, replay_hits=1,
                               status="replay_ok" if error is None else "replay_error")
-            if error is None and (cache_validate is None or cache_validate(payload)):
+            if error is None:
                 self.write_json_cache(cache_path, payload)
             return HttpResult(payload=payload, text=text, error=error, attempts=1,
                               from_replay=True,
@@ -358,9 +393,9 @@ class HttpClient:
             attempts = attempt
             if self.limiter is not None:
                 self.limiter.wait()
-            if before_attempt is not None:
-                before_attempt()
             try:
+                if before_attempt is not None:
+                    before_attempt()
                 response = self.transport.fetch(
                     url, headers=headers, timeout=self.timeout, opener=opener)
                 if response.status and response.status >= 400:
@@ -374,8 +409,10 @@ class HttpClient:
                     payload = json.loads(text)
                     if not isinstance(payload, dict):
                         raise HttpError(ERROR_PARSE, "响应不是 JSON 对象")
-                if expect_json and (cache_validate is None or cache_validate(payload)):
-                    self.write_json_cache(cache_path, payload)
+                    if not self._validated(payload, cache_validate):
+                        last_error = HttpError(ERROR_PARSE, "实时响应未通过校验")
+                        break
+                self.write_json_cache(cache_path, payload)
                 if self.record_dir is not None:
                     self._write_record(kind, url, response.status or 200, payload,
                                        text, "live")
@@ -438,10 +475,9 @@ class HttpClient:
         if path is None or self.negative_ttl <= 0:
             return
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({
+            atomic_write_json(path, {
                 "kind": error.kind, "status": error.status,
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            }, ensure_ascii=False), encoding="utf-8")
+            })
         except OSError:
             pass

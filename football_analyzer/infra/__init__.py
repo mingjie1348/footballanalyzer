@@ -4,14 +4,14 @@
 """
 from .http import (
     ERROR_HTTP_4XX, ERROR_HTTP_5XX, ERROR_NETWORK, ERROR_PARSE,
-    ERROR_RATE_LIMIT, ERROR_TIMEOUT,
+    ERROR_RATE_LIMIT, ERROR_SKIPPED, ERROR_TIMEOUT,
     HttpClient, HttpError, HttpResult, RateLimiter, RequestStats,
     DEFAULT_STATS,
 )
 
 __all__ = [
     "ERROR_HTTP_4XX", "ERROR_HTTP_5XX", "ERROR_NETWORK", "ERROR_PARSE",
-    "ERROR_RATE_LIMIT", "ERROR_TIMEOUT",
+    "ERROR_RATE_LIMIT", "ERROR_SKIPPED", "ERROR_TIMEOUT",
     "HttpClient", "HttpError", "HttpResult", "RateLimiter", "RequestStats",
     "DEFAULT_STATS",
 ]

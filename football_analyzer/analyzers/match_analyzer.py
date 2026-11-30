@@ -146,6 +146,8 @@ class MatchAnalyzer:
     @staticmethod
     def _return_rate(odds: Dict[str, float]):
         """博彩公司返还率 = 1 / Σ(1/赔率)"""
+        if MatchAnalyzer._normalized_probs(odds) is None:
+            return 0.0
         try:
             inverse_sum = sum(1.0 / float(odds[key]) for key in ("h", "d", "a"))
         except (KeyError, TypeError, ValueError, ZeroDivisionError):
@@ -267,11 +269,12 @@ class MatchAnalyzer:
         if not odds:
             return None
         try:
-            inverse = {key: 1.0 / float(odds[key]) for key in ("h", "d", "a")}
-        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            prices = {key: float(odds[key]) for key in ("h", "d", "a")}
+        except (KeyError, TypeError, ValueError):
             return None
-        if any(not math.isfinite(v) or v <= 0 for v in inverse.values()):
+        if any(not math.isfinite(value) or value <= 1.0 for value in prices.values()):
             return None
+        inverse = {key: 1.0 / value for key, value in prices.items()}
         total = sum(inverse.values())
         if total <= 0:
             return None
@@ -340,9 +343,10 @@ class MatchAnalyzer:
             return None
         text = str(raw).strip().replace("−", "-").replace("＋", "+")
         try:
-            return float(text)
+            value = float(text)
         except ValueError:
             return None
+        return value if math.isfinite(value) else None
 
     def _handicap_direction_dims(self, match: Match, direction_dims):
         """让球方向支持度：只使用让球盘与让球线修正后的排名实力。
@@ -381,7 +385,8 @@ class MatchAnalyzer:
                 ("平局", match.had_odds["d"], "had", "d", had_probs["d"], direction_dims),
                 ("客胜", match.had_odds["a"], "had", "a", had_probs["a"], direction_dims),
             ])
-        if hhad_probs and match.hhad_odds:
+        hhad_line = self._handicap_line(match)
+        if hhad_probs and match.hhad_odds and hhad_line is not None:
             hhad_dims = self._handicap_direction_dims(match, direction_dims)
             options.extend([
                 ("让球主胜", match.hhad_odds["h"], "hhad", "h", hhad_probs["h"], hhad_dims),

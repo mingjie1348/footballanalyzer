@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import urllib.parse
 from pathlib import Path
@@ -20,19 +21,22 @@ from dimension_stats import resolve_leg_probability, settle_hhad
 from football_analyzer.analyzers.match_analyzer import MatchAnalyzer
 from football_analyzer.analyzers.strategy import StrategyGenerator, pick_probability
 from football_analyzer.config import (
-    ACTIVE_WEIGHT_PROFILE, DEFAULT_LEAGUE_STABILITY, SNAPSHOT_SCHEMA_VERSION,
+    ACTIVE_WEIGHT_PROFILE, BETTING_ALLOCATION_TEXT, BETTING_CONFIG,
+    DEFAULT_LEAGUE_STABILITY, RESULTS_SOURCE_NAME, SNAPSHOT_SCHEMA_VERSION,
     TEAM_CITIES,
 )
 from football_analyzer.lineage import compute_engine_version, lineage_of
 from football_analyzer.data_fetchers.real_stats import (
-    RealStatsFetcher, parse_fd_opponent,
+    RealStatsFetcher, _api_season, parse_api_opponent, parse_fd_opponent,
+    unique_api_fixture, unique_fd_fixture,
 )
 from football_analyzer.data_fetchers.sporttery import SportteryFetcher
 from football_analyzer.data_fetchers.team_mapping import TeamMapper
 from football_analyzer.data_fetchers.weather import WeatherFetcher
 from football_analyzer.models import (
-    BettingStrategy, Match, ScoreOption, ScorePick, Ticket, TicketLeg,
+    BettingStrategy, Match, MixedParlay, ScoreOption, ScorePick, Ticket, TicketLeg,
 )
+from football_analyzer.mixed_parlay import build_mixed_parlay
 from football_analyzer.score_picks import (
     EXACT_SCORES, build_score_picks, normalized_score_options, parse_crs,
     settle_score_option,
@@ -78,6 +82,8 @@ def _locked_append_worker(snapshot_dir, worker_id, count):
 class OddsTest(unittest.TestCase):
     def test_parse_odds_rejects_invalid(self):
         self.assertEqual(SportteryFetcher._parse_odds({"h": 0.9, "d": 3, "a": 4}), {})
+        self.assertEqual(SportteryFetcher._parse_odds({"h": float("nan"), "d": 3, "a": 4}), {})
+        self.assertEqual(SportteryFetcher._parse_odds({"h": float("inf"), "d": 3, "a": 4}), {})
         self.assertEqual(SportteryFetcher._parse_odds({"h": "x", "d": 3, "a": 4}), {})
         self.assertEqual(
             SportteryFetcher._parse_odds({"h": 1.5, "d": 3, "a": 4}, with_line=True),
@@ -87,6 +93,13 @@ class OddsTest(unittest.TestCase):
     def test_normalized_probs_sum_to_one(self):
         probs = MatchAnalyzer._normalized_probs({"h": 1.6, "d": 3.8, "a": 5.2})
         self.assertAlmostEqual(sum(probs.values()), 1.0)
+
+    def test_normalized_probs_reject_invalid_prices(self):
+        for bad in (0.9, -2.0, float("nan"), float("inf"), "x"):
+            with self.subTest(bad=bad):
+                odds = {"h": bad, "d": 3.0, "a": 4.0}
+                self.assertIsNone(MatchAnalyzer._normalized_probs(odds))
+                self.assertEqual(MatchAnalyzer._return_rate(odds), 0.0)
 
     def test_empty_league_stability_default(self):
         self.assertEqual(MatchAnalyzer().get_league_stability(""), DEFAULT_LEAGUE_STABILITY)
@@ -103,13 +116,14 @@ class StrategyTest(unittest.TestCase):
         return total
 
     def test_three_tickets_budget_split(self):
-        # 三注正选 50/40/10 + 一注参考 5串1，参考票不投入资金
+        # 三注正选 60/30/10 + 一注参考 5串1，参考票不投入资金
         matches = [make_match(f"周六{100 + i}", 0.9 - i * 0.02, 1.9) for i in range(9)]
         strategy = StrategyGenerator(total_budget=100).generate_strategy(matches)
         self.assertEqual(len(strategy.tickets), 4)
         positives = [t for t in strategy.tickets if not t.reference]
         self.assertEqual([len(t.legs) for t in positives], [2, 3, 4])
-        self.assertEqual([t.investment for t in positives], [50.0, 40.0, 10.0])
+        self.assertEqual([t.investment for t in positives], [60.0, 30.0, 10.0])
+        self.assertEqual(BETTING_ALLOCATION_TEXT, "60% / 30% / 10%")
         self.assertEqual(sum(t.investment for t in positives), 100.0)
         self.assertEqual([leg.match.match_num for leg in positives[0].legs],
                          ["周六100", "周六101"])
@@ -180,6 +194,17 @@ class StrategyTest(unittest.TestCase):
         strategy = StrategyGenerator(total_budget=33).generate_strategy(matches)
         positives = [t for t in strategy.tickets if not t.reference]
         self.assertEqual(sum(t.investment for t in positives), 33.0)
+        self.assertEqual(StrategyGenerator(total_budget=100.5).total_budget, 101)
+
+    def test_invalid_budget_rejected_before_fetching(self):
+        from football_analyzer.main import main as run_main
+        for value in ("nan", "inf", "0", "0.5"):
+            with self.subTest(value=value):
+                self.assertEqual(run_main(["--budget", value, "--no-open"]), 2)
+        for value in (0, 0.5, float("nan"), float("inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    StrategyGenerator(total_budget=value)
 
     def test_strong_divergence_excluded(self):
         # 4 场里 1 场强分歧被剔除，剩 3 场：仅2串1可下注，3/4/5串1剩余不足
@@ -194,6 +219,104 @@ class StrategyTest(unittest.TestCase):
         self.assertEqual(strategy.tickets[3].legs, [])
         self.assertTrue(any("需要 3 场" in note and "剩余 1 场" in note
                             for note in strategy.notes))
+        mixed_keys = {leg.match.match_id for leg in strategy.mixed_parlay.legs}
+        self.assertNotIn(matches[0].match_id, mixed_keys)
+
+
+class MixedParlayTest(unittest.TestCase):
+    def test_reference_is_unique_bounded_and_independent(self):
+        matches = [make_match(f"周六{200 + i}", 0.9 - i * 0.02, 2.0) for i in range(9)]
+        strategy = StrategyGenerator(total_budget=100).generate_strategy(matches)
+        parlay = strategy.mixed_parlay
+        self.assertEqual(parlay.status, "ok")
+        self.assertEqual(len(parlay.legs), 4)
+        keys = [leg.match.match_id for leg in parlay.legs]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertEqual(parlay.nominal_return, 100 * parlay.total_odds)
+        probability = 1.0
+        odds = 1.0
+        for leg in parlay.legs:
+            probability *= leg.probability
+            odds *= leg.odds
+        self.assertAlmostEqual(parlay.win_probability, probability)
+        self.assertAlmostEqual(parlay.total_odds, odds)
+        self.assertIn("投入 0 元", parlay.note)
+
+    def test_invalid_books_and_missing_handicap_line_are_skipped(self):
+        match = make_match("周六301", 0.8)
+        match.had_odds = {"h": float("nan"), "d": 3.5, "a": 4.2}
+        match.hhad_odds = {"h": float("inf"), "d": 3.5, "a": 4.2}
+        match.hhad_line = ""
+        match.crs_odds = {"0:0": 6.0}
+        parlay = build_mixed_parlay([match], 100)
+        self.assertEqual(parlay.status, "insufficient")
+        self.assertEqual(parlay.legs, [])
+
+    def test_duplicates_are_removed_without_dropping_unidentified_matches(self):
+        first = make_match("周六302", 0.8)
+        duplicate = make_match("周六302", 0.7)
+        second = make_match("周六303", 0.6)
+        second.match_id = ""
+        second.match_num = ""
+        parlay = build_mixed_parlay([first, duplicate, second], 100)
+        self.assertEqual(parlay.status, "ok")
+        self.assertEqual(len(parlay.legs), 2)
+        self.assertNotEqual(parlay.legs[0].match, parlay.legs[1].match)
+
+    def test_low_total_uses_higher_odds_candidate(self):
+        matches = []
+        for index in range(3):
+            match = make_match(f"周六{310 + index}", 0.8)
+            match.had_odds = {"h": 3.0, "d": 3.0, "a": 3.0}
+            match.hhad_odds = {"h": 1.6, "d": 3.0, "a": 3.0, "line": "-1"}
+            matches.append(match)
+        parlay = build_mixed_parlay(matches, 100)
+        self.assertGreaterEqual(parlay.total_odds, 8.0)
+        self.assertTrue(any(leg.market == "had" for leg in parlay.legs))
+
+    def test_high_total_uses_lower_odds_candidate(self):
+        matches = []
+        for index in range(4):
+            match = make_match(f"周六{320 + index}", 0.8)
+            match.had_odds = {"h": 4.0, "d": 4.0, "a": 4.0}
+            match.hhad_odds = {"h": 2.0, "d": 2.0, "a": 2.0, "line": "-1"}
+            matches.append(match)
+        parlay = build_mixed_parlay(matches, 100)
+        self.assertLessEqual(parlay.total_odds, 60.0)
+        self.assertTrue(any(leg.market == "hhad" for leg in parlay.legs))
+
+    def test_incomplete_score_board_is_not_used_as_a_leg(self):
+        matches = [make_match(f"周六{325 + index}", 0.8) for index in range(2)]
+        for match in matches:
+            match.had_odds = {}
+            match.hhad_odds = {}
+            match.crs_odds = {"0:0": 6.0, "0:1": 7.0}
+        self.assertEqual(build_mixed_parlay(matches, 100).status, "insufficient")
+        for match in matches:
+            match.crs_odds = crs_payload()
+        parlay = build_mixed_parlay(matches, 100)
+        self.assertEqual(parlay.status, "ok")
+        self.assertTrue(all(leg.market == "crs" for leg in parlay.legs))
+
+    def test_invalid_handicap_line_is_not_used_as_a_leg(self):
+        matches = [make_match(f"周六{326 + index}", 0.8) for index in range(2)]
+        for match in matches:
+            match.had_odds = {}
+            match.hhad_odds = {"h": 1.8, "d": 3.5, "a": 4.2, "line": "nan"}
+        parlay = build_mixed_parlay(matches, 100)
+        self.assertEqual(parlay.status, "insufficient")
+        self.assertEqual(parlay.legs, [])
+
+    def test_missing_reference_does_not_change_tickets(self):
+        from unittest.mock import patch
+        matches = [make_match(f"周六{330 + i}", 0.9 - i * 0.02, 2.0) for i in range(9)]
+        unavailable = MixedParlay(status="insufficient", note="测试：无可用腿")
+        with patch("football_analyzer.analyzers.strategy.build_mixed_parlay",
+                   return_value=unavailable):
+            strategy = StrategyGenerator(total_budget=100).generate_strategy(matches)
+        self.assertIs(strategy.mixed_parlay, unavailable)
+        self.assertEqual([t.investment for t in strategy.tickets[:3]], [60.0, 30.0, 10.0])
+        self.assertEqual([len(t.legs) for t in strategy.tickets], [2, 3, 4, 5])
 
 
 def crs_payload():
@@ -357,6 +480,15 @@ class HandicapTest(unittest.TestCase):
         self.assertGreater(conf, 0)
         self.assertGreater(odds, 0)
 
+    def test_hhad_requires_finite_goal_line(self):
+        analyzer = MatchAnalyzer()
+        for line in (None, "", "x", "nan", "inf", "-inf"):
+            with self.subTest(line=line):
+                rec, conf, odds, pick_type = analyzer._make_recommendation(
+                    self._hhad_match(line=line), {}, 0.80)
+                self.assertEqual((rec, conf, odds, pick_type),
+                                 ("无推荐", 0.0, 0.0, "had"))
+
     def test_handicap_does_not_reuse_1x2_direction(self):
         match = self._hhad_match()
         match.hhad_odds = {"h": 4.2, "d": 3.6, "a": 1.5, "line": "-1"}
@@ -507,9 +639,10 @@ class NegativeCacheTest(unittest.TestCase):
                 return None
 
         fetcher = _Miss()
-        self.assertIsNone(fetcher._api_team_id(["Not A Club"]))
+        meta = {"api_football": 39}
+        self.assertIsNone(fetcher._api_team_id(["Not A Club"], meta, "2026-11-01"))
         calls = fetcher.search_calls
-        self.assertIsNone(fetcher._api_team_id(["Not A Club"]))
+        self.assertIsNone(fetcher._api_team_id(["Not A Club"], meta, "2026-11-01"))
         self.assertEqual(fetcher.search_calls, calls, "确认未命中应缓存，不能重复消耗额度")
 
     def test_network_failure_not_cached(self):
@@ -523,8 +656,9 @@ class NegativeCacheTest(unittest.TestCase):
                 return None
 
         fetcher = _Fail()
-        fetcher._api_team_id(["Any Club"])
-        self.assertIsNone(fetcher._api_team_id(["Any Club"]))
+        meta = {"api_football": 39}
+        fetcher._api_team_id(["Any Club"], meta, "2026-11-01")
+        self.assertIsNone(fetcher._api_team_id(["Any Club"], meta, "2026-11-01"))
         self.assertEqual(fetcher.search_calls, 2, "网络失败不写负缓存，保留重试机会")
 
 
@@ -601,6 +735,38 @@ class SnapshotTest(unittest.TestCase):
         # 旧快照没有该字段或值非法时，读取方只当“未采集”
         self.assertIsNone(leg_probability_of({}))
         self.assertIsNone(leg_probability_of({"leg_probability": "x"}))
+
+    def test_record_does_not_fallback_to_raw_implied_probability(self):
+        invalid_books = [
+            {"h": 1.8, "a": 4.2},
+            {"h": float("nan"), "d": 3.5, "a": 4.2},
+            {"h": float("inf"), "d": 3.5, "a": 4.2},
+            {"h": 1.0, "d": 3.5, "a": 4.2},
+        ]
+        for book in invalid_books:
+            with self.subTest(book=book):
+                match = make_match("周六012", 0.6)
+                match.had_odds = book
+                record = record_from_match(match, "2026-11-01T13:00:00")
+                self.assertIsNone(record["leg_probability"])
+                self.assertIsNone(record["jc_odds"])
+        match = make_match("周六013", 0.6)
+        match.analysis_details["pick_odds"] = float("nan")
+        self.assertIsNone(record_from_match(match, "2026-11-01T13:00:00")
+                          ["leg_probability"])
+
+    def test_malformed_snapshot_lines_are_skipped_safely(self):
+        from football_analyzer.snapshots import append_records, load_records
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "2026-11-01.jsonl"
+            record = {"record_id": "kept", "match_date": "2026-11-01",
+                      "match_num": "周六001"}
+            path.write_text("[]\nnull\n\"text\"\nnot-json\n" +
+                            json.dumps(record) + "\n", encoding="utf-8")
+            self.assertEqual(load_records(tmp), [record])
+            written, skipped = append_records([record], snapshot_dir=tmp)
+            self.assertEqual((written, skipped), (0, 1))
+            self.assertEqual(load_records(tmp), [record])
 
     def test_leg_probability_prefers_snapshot_then_recomputes(self):
         value, source = resolve_leg_probability({"leg_probability": 0.6})
@@ -845,6 +1011,17 @@ class ReportRoundTripTest(unittest.TestCase):
         self.assertEqual(snapshot.rows[0].hhad_missing, "missing_in_source")
         self.assertEqual(snapshot.rows[0].hhad_line, "")
 
+    def test_no_positive_tickets_report_unallocated_budget(self):
+        from football_analyzer.generators.html_report import HTMLReportGenerator
+        with tempfile.TemporaryDirectory() as tmp:
+            text = self._generate(make_match("周日002", 0.8), tmp).read_text(encoding="utf-8")
+        self.assertIn("实际投入合计 ¥0", text)
+        self.assertIn("总预算 ¥100 未分配", text)
+        strategy = StrategyGenerator(total_budget=100).generate_strategy([])
+        fund_text = HTMLReportGenerator()._fund(strategy)
+        self.assertIn("实际投入合计 ¥0", fund_text)
+        self.assertIn("总预算 ¥100 未分配", fund_text)
+
     def test_external_fields_escaped(self):
         # 上游数据若含 HTML 特殊字符，报告中必须转义，不能破坏结构
         match = make_match("周日001", 0.8)
@@ -894,6 +1071,9 @@ class HandicapLineTest(unittest.TestCase):
         self.assertEqual(SportteryFetcher._parse_line("1"), "+1")
         self.assertEqual(SportteryFetcher._parse_line("+2"), "+2")
         self.assertEqual(SportteryFetcher._parse_line("0"), "0")
+        for raw in ("x", "nan", "inf", "-inf"):
+            with self.subTest(raw=raw):
+                self.assertEqual(SportteryFetcher._parse_line(raw), "")
 
     def test_settlement_applies_line_to_home_goals(self):
         # 比分与盘口线取自快照中的真实完赛记录
@@ -919,6 +1099,16 @@ class HandicapLineTest(unittest.TestCase):
                "hhad_odds": {"h": 2.10, "d": 3.40, "a": 3.00}}
         self.assertEqual(hhad_line_of(old), "")
         self.assertEqual(hhad_line_of({}), "")
+        for raw in (float("nan"), float("inf"), "让一球"):
+            self.assertEqual(hhad_line_of({"hhad_line": raw}), "")
+
+    def test_invalid_line_is_not_written_to_snapshot(self):
+        match = make_match("周一009", 0.4)
+        match.hhad_odds = {"h": 1.9, "d": 3.2, "a": 3.6, "line": float("nan")}
+        match.hhad_line = float("inf")
+        record = record_from_match(match, run_time="2026-11-01T12:00:00")
+        self.assertEqual(record["hhad_line"], "")
+        self.assertNotIn("line", record["hhad_odds"])
 
     def test_record_writes_line_field(self):
         record = record_from_match(make_match("周一008", 0.4),
@@ -986,7 +1176,7 @@ class AliasAutofillTest(unittest.TestCase):
     def _static(tmp):
         path = Path(tmp) / "static.json"
         path.write_text(json.dumps({
-            "leagues": {"英超": {"football_data": "PL"}},
+            "leagues": {"英超": {"football_data": "PL", "api_football": 39}},
             "teams": {"英超": {"阿森纳": ["Arsenal"], "切尔西": ["Chelsea"]}},
         }, ensure_ascii=False), encoding="utf-8")
         return path, Path(tmp) / "learned.json"
@@ -1040,7 +1230,8 @@ class AliasAutofillTest(unittest.TestCase):
             fetcher._fd_team_index = lambda code: [
                 {"name": "Arsenal", "shortName": "Arsenal", "id": 65}]
             fetcher._request = lambda *args, **kwargs: {"matches": [{
-                "utcDate": "2026-11-01T12:30:00Z",
+                "competition": {"code": "PL"},
+                "utcDate": "2026-11-01T13:00:00Z",
                 "homeTeam": {"id": 65, "name": "Arsenal"},
                 "awayTeam": {"id": 66, "name": "Nottingham Forest"},
             }]}
@@ -1054,10 +1245,126 @@ class AliasAutofillTest(unittest.TestCase):
                              ["Nottingham Forest"])
 
 
+    def test_plan_allows_unknown_aliases_for_each_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            static, learned = self._static(tmp)
+            match = make_match("周一002", 0.8)
+            match.home_team, match.away_team = "新主队", "新客队"
+            for fd_token, api_key in (("test-fd", ""), ("", "test-api")):
+                with self.subTest(provider="football_data" if fd_token else "api_football"):
+                    fetcher = RealStatsFetcher()
+                    fetcher.mapper = TeamMapper(str(static), str(learned))
+                    fetcher.available = True
+                    fetcher.fd_token, fetcher.api_key = fd_token, api_key
+                    fetcher.calls = fetcher.daily_calls = fetcher.api_daily_calls = 0
+                    fetcher.plan([match])
+                    self.assertEqual(fetcher._plan[match.match_num], "network")
+
+    def test_both_unknown_fd_fixture_learns_with_time_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            static, learned = self._static(tmp)
+            fetcher = RealStatsFetcher()
+            fetcher.mapper = TeamMapper(str(static), str(learned))
+            captured = {}
+
+            def request(provider, path, params, kind, ttl=None):
+                captured.update(params)
+                return {"matches": [
+                    {"id": 1, "competition": {"code": "PL"},
+                     "utcDate": "2026-11-01T12:00:00Z",
+                     "homeTeam": {"id": 101, "name": "Home Team"},
+                     "awayTeam": {"id": 102, "name": "Other Club"}},
+                    {"id": 2, "competition": {"code": "PL"},
+                     "utcDate": "2026-11-01T13:00:00Z",
+                     "homeTeam": {"id": 101, "name": "Home Team"},
+                     "awayTeam": {"id": 103, "name": "Away Team"}},
+                ]}
+
+            fetcher._request = request
+            match = make_match("周一003", 0.8)
+            match.home_team, match.away_team = "新主队", "新客队"
+            self.assertTrue(fetcher._learn_opponent_alias(
+                match, {"football_data": "PL"}, None, None, "football_data"))
+            self.assertEqual(captured["dateFrom"], "2026-10-31")
+            self.assertEqual(captured["dateTo"], "2026-11-02")
+            self.assertEqual(fetcher.stats["learned_aliases"], 2)
+            self.assertEqual(fetcher.mapper.resolve("英超", "新主队")["aliases"],
+                             ["Home Team"])
+            self.assertEqual(fetcher.mapper.resolve("英超", "新客队")["aliases"],
+                             ["Away Team"])
+            evidence = json.loads(learned.read_text(encoding="utf-8"))["evidence"]
+            self.assertEqual(evidence["英超|新客队"]["fixture_id"], 2)
+            self.assertEqual(evidence["英超|新客队"]["source_id"], 103)
+            self.assertEqual(evidence["英超|新客队"]["match_time"], "21:00")
+
+    def test_api_opponent_learning_uses_league_season_and_beijing_date(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            static, learned = self._static(tmp)
+            fetcher = RealStatsFetcher()
+            fetcher.mapper = TeamMapper(str(static), str(learned))
+            captured = {}
+            payload = {"response": [{
+                "fixture": {"id": 9, "date": "2026-11-01T13:00:00+00:00"},
+                "league": {"id": 39, "season": 2026},
+                "teams": {"home": {"id": 65, "name": "Arsenal"},
+                          "away": {"id": 77, "name": "New Club"}},
+            }]}
+
+            def request(provider, path, params, kind, ttl=None):
+                captured.update(params)
+                return payload
+
+            fetcher._request = request
+            fetcher._api_team_id = lambda aliases, meta=None, match_date="": 65
+            match = make_match("周一004", 0.8)
+            match.home_team, match.away_team = "阿森纳", "新俱乐部"
+            self.assertTrue(fetcher._learn_opponent_alias(
+                match, {"api_football": 39},
+                fetcher.mapper.resolve("英超", "阿森纳"), None, "api_football"))
+            self.assertEqual(captured, {"league": 39, "season": 2026,
+                                        "date": "2026-11-01",
+                                        "timezone": "Asia/Shanghai"})
+            self.assertEqual(fetcher.mapper.resolve("英超", "新俱乐部")["aliases"],
+                             ["New Club"])
+            evidence = json.loads(learned.read_text(encoding="utf-8"))["evidence"]
+            self.assertEqual(evidence["英超|新俱乐部"]["fixture_id"], 9)
+            self.assertEqual(evidence["英超|新俱乐部"]["known_source_id"], 65)
+
+    def test_api_both_unknown_learning_reuses_verified_team_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            static, learned = self._static(tmp)
+            fetcher = RealStatsFetcher()
+            fetcher.mapper = TeamMapper(str(static), str(learned))
+            fetcher._request = lambda provider, path, params, kind, ttl=None: {
+                "response": [{
+                    "fixture": {"id": 10, "date": "2026-11-01T13:00:00+00:00"},
+                    "league": {"id": 39, "season": 2026},
+                    "teams": {"home": {"id": 201, "name": "New Home"},
+                              "away": {"id": 202, "name": "New Away"}},
+                }]
+            }
+            match = make_match("周一005", 0.8)
+            match.home_team, match.away_team = "新主队", "新客队"
+            self.assertTrue(fetcher._learn_opponent_alias(
+                match, {"api_football": 39}, None, None, "api_football"))
+            self.assertEqual(fetcher.stats["learned_aliases"], 2)
+            self.assertEqual(fetcher._api_team_id(["New Home"], {"api_football": 39},
+                                                  match.match_date), 201)
+            self.assertEqual(fetcher._api_team_id(["New Away"], {"api_football": 39},
+                                                  match.match_date), 202)
+
+    def test_api_season_calendar_and_split(self):
+        self.assertEqual(_api_season("2026-01-15", {"api_football": 39}), 2025)
+        self.assertEqual(_api_season("2026-08-01", {"api_football": 39}), 2026)
+        self.assertEqual(_api_season("2026-01-15", {"api_football": 98}), 2026)
+        self.assertEqual(_api_season("bad", {"api_football": 39}), None)
+
+
 class OpponentParseTest(unittest.TestCase):
     @staticmethod
     def _payload(*fixtures):
         return {"matches": [dict(
+            competition={"code": "PL"},
             utcDate=f"2026-11-01T{hour}:00:00Z",
             homeTeam={"id": home, "name": home_name},
             awayTeam={"id": away, "name": away_name},
@@ -1080,10 +1387,76 @@ class OpponentParseTest(unittest.TestCase):
     def test_ambiguous_rejected(self):
         payload = self._payload(
             ("12", 65, 66, "Arsenal", "Nottingham Forest"),
-            ("18", 65, 67, "Arsenal", "Liverpool"),
+            ("13", 65, 67, "Arsenal", "Liverpool"),
         )
         self.assertIsNone(parse_fd_opponent(payload, 65, True, "2026-11-01"))
         self.assertIsNone(parse_fd_opponent({}, 65, True, "2026-11-01"))
+
+    def test_beijing_date_crossing_and_kickoff_disambiguation(self):
+        crossing = {"matches": [{
+            "utcDate": "2026-11-01T18:00:00Z",
+            "homeTeam": {"id": 65, "name": "Arsenal"},
+            "awayTeam": {"id": 66, "name": "Nottingham Forest"},
+        }]}
+        self.assertEqual(parse_fd_opponent(crossing, 65, True, "2026-11-02", "02:00"),
+                         ("Nottingham Forest", 66))
+        self.assertIsNone(parse_fd_opponent(crossing, 65, True, "2026-11-01"))
+
+        payload = self._payload(
+            ("12", 65, 66, "Arsenal", "Nottingham Forest"),
+            ("13", 65, 67, "Arsenal", "Liverpool"),
+        )
+        self.assertIsNone(parse_fd_opponent(payload, 65, True, "2026-11-01"))
+        self.assertEqual(parse_fd_opponent(payload, 65, True, "2026-11-01", "20:00"),
+                         ("Nottingham Forest", 66))
+        self.assertEqual(parse_fd_opponent(payload, 65, True, "2026-11-01", "21:00"),
+                         ("Liverpool", 67))
+
+    def test_both_unknown_fd_requires_unique_kickoff(self):
+        payload = self._payload(
+            ("12", 65, 66, "Arsenal", "Nottingham Forest"),
+            ("13", 68, 69, "Chelsea", "Liverpool"),
+        )
+        self.assertIsNone(unique_fd_fixture(payload, "2026-11-01"))
+        row = unique_fd_fixture(payload, "2026-11-01", "21:00", "PL")
+        self.assertEqual((row["home_id"], row["away_id"]), (68, 69))
+        duplicate = self._payload(
+            ("13", 68, 69, "Chelsea", "Liverpool"),
+            ("13", 68, 69, "Chelsea", "Liverpool"),
+        )
+        self.assertIsNone(unique_fd_fixture(duplicate, "2026-11-01", "21:00"))
+
+    @staticmethod
+    def _api_payload(*fixtures):
+        return {"response": [{
+            "fixture": {"id": index + 1, "date": kickoff},
+            "league": {"id": league, "season": 2026},
+            "teams": {"home": {"id": home, "name": home_name},
+                      "away": {"id": away, "name": away_name}},
+        } for index, (kickoff, league, home, away, home_name, away_name)
+            in enumerate(fixtures)]}
+
+    def test_api_opponent_uses_beijing_day_side_and_league(self):
+        payload = self._api_payload(
+            ("2026-11-01T18:00:00+00:00", 39, 65, 66, "Arsenal", "New Club"),
+            ("2026-11-01T18:00:00+00:00", 40, 65, 67, "Arsenal", "Other Club"),
+        )
+        self.assertEqual(parse_api_opponent(payload, 65, True, "2026-11-02",
+                                            "02:00", 39), ("New Club", 66))
+        self.assertIsNone(parse_api_opponent(payload, 65, False, "2026-11-02",
+                                             "02:00", 39))
+        self.assertIsNone(parse_api_opponent(payload, 65, True, "2026-11-02",
+                                             "03:00", 39))
+
+    def test_api_both_unknown_requires_unique_fixture(self):
+        payload = self._api_payload(
+            ("2026-11-01T13:00:00+00:00", 39, 65, 66, "Arsenal", "New Club"),
+            ("2026-11-01T13:00:00+00:00", 40, 67, 68, "Other", "Club"),
+        )
+        row = unique_api_fixture(payload, "2026-11-01", "21:00", 39)
+        self.assertEqual((row["home_id"], row["away_id"]), (65, 66))
+        self.assertIsNone(unique_api_fixture(payload, "2026-11-01", "20:00", 39))
+        self.assertIsNone(unique_api_fixture(payload, "2026-11-01", "", 39))
 
 
 class ResultBackfillTest(unittest.TestCase):
@@ -1131,6 +1504,51 @@ class ResultBackfillTest(unittest.TestCase):
         self.assertEqual(match_fixture(entries, ["Chelsea"], ["Manchester United"])[1],
                          "ambiguous")
 
+    def test_fixture_match_uses_beijing_match_day(self):
+        from football_analyzer.results import build_fixture_index, match_fixture
+        payload = {"matches": [
+            {"homeTeam": {"name": "Chelsea"}, "awayTeam": {"name": "Manchester United"},
+             "utcDate": "2026-10-30T18:00:00Z", "status": "FINISHED"},
+            {"homeTeam": {"name": "Chelsea"}, "awayTeam": {"name": "Manchester United"},
+             "utcDate": "2026-10-31T16:00:00Z", "status": "FINISHED"},
+        ]}
+        entries = build_fixture_index(payload)
+        self.assertEqual([entry["date"] for entry in entries],
+                         ["2026-10-31", "2026-11-01"])
+        entry, status = match_fixture(entries, ["Chelsea"], ["Manchester United"],
+                                      date_text="2026-10-31")
+        self.assertEqual(status, "same")
+        self.assertEqual(entry["item"]["utcDate"], "2026-10-30T18:00:00Z")
+        self.assertEqual(match_fixture(entries, ["Chelsea"], ["Manchester United"],
+                                       date_text="2026-10-30")[1], "not_found")
+        self.assertEqual(build_fixture_index([]), [])
+
+    def test_backfill_preserves_non_object_and_broken_lines(self):
+        from football_analyzer.results import backfill_directory
+        from football_analyzer.snapshots import load_records
+
+        class StubFetcher:
+            requests = cache_hits = network_errors = 0
+
+            @staticmethod
+            def evaluate_fixture(*_key):
+                return {"result": "h", "score": "2:0", "result_source": RESULTS_SOURCE_NAME,
+                        "result_updated_at": "2026-11-03T12:00:00", "result_note": ""}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "2026-10-31.jsonl"
+            record = {"match_date": "2026-10-31", "match_num": "周六001",
+                      "league": "英超", "home_team": "切尔西", "away_team": "曼联"}
+            path.write_text("[]\nnull\n\"text\"\nnot-json\n" +
+                            json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+            stats = backfill_directory(tmp, fetcher=StubFetcher())
+            self.assertEqual(stats["records"], 1)
+            self.assertEqual(stats["filled_records"], 1)
+            self.assertEqual(load_records(tmp)[0]["result"], "h")
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("[]\n", text)
+            self.assertIn("not-json\n", text)
+
     def test_unavailable_result_never_written(self):
         from football_analyzer.results import ResultsFetcher, backfill_directory
         from football_analyzer.snapshots import load_records
@@ -1166,7 +1584,7 @@ class ResultBackfillTest(unittest.TestCase):
 
             @staticmethod
             def evaluate_fixture(*_key):
-                return {"result": "h", "score": "2:0", "result_source": "stub",
+                return {"result": "h", "score": "2:0", "result_source": RESULTS_SOURCE_NAME,
                         "result_updated_at": "2026-11-03T12:00:00", "result_note": ""}
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -1338,6 +1756,63 @@ class InfraHttpTest(unittest.TestCase):
             self.assertEqual(second_transport.calls, 0)
             self.assertEqual(stats.get("t", "k")["negative_hits"], 1)
 
+    def test_cached_payload_must_pass_validation(self):
+        from football_analyzer.infra.http import HttpClient, RequestStats
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = Path(tmp) / "value.json"
+            cache_path.write_text(json.dumps({"errors": {"token": "expired"}}),
+                                  encoding="utf-8")
+            transport = _StubTransport([{"response": []}])
+            client = HttpClient("t", retries=1, transport=transport,
+                                sleep=lambda _s: None)
+            result = client.get_json("https://example.test/validated", kind="k",
+                                     cache_path=cache_path,
+                                     cache_validate=lambda payload: not payload.get("errors"))
+            self.assertTrue(result.ok)
+            self.assertEqual(result.payload, {"response": []})
+            self.assertFalse(result.from_cache)
+            self.assertEqual(transport.calls, 1)
+            self.assertEqual(json.loads(cache_path.read_text(encoding="utf-8")),
+                             {"response": []})
+
+    def test_missing_or_corrupt_replay_never_falls_back_to_network(self):
+        from football_analyzer.infra.http import HttpClient, RequestStats
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = _StubTransport([{"unexpected": True}])
+            client = HttpClient("t", retries=1, replay_dir=tmp, transport=transport,
+                                stats=RequestStats(), sleep=lambda _s: None)
+            url = "https://example.test/missing"
+            result = client.get_json(url, kind="k")
+            self.assertEqual(result.error.kind, "fixture_missing")
+            self.assertEqual(transport.calls, 0)
+            self.assertEqual(client.stats.get("t", "k")["statuses"].get("fixture_missing"), 1)
+
+            record_path = client._record_path("k", url, Path(tmp))
+            record_path.parent.mkdir(parents=True)
+            record_path.write_text("{broken", encoding="utf-8")
+            result = client.get_json(url, kind="k")
+            self.assertEqual(result.error.kind, "fixture_missing")
+            self.assertEqual(transport.calls, 0)
+
+    def test_invalid_replay_payload_is_rejected_without_network(self):
+        from football_analyzer.infra.http import HttpClient, RequestStats
+        with tempfile.TemporaryDirectory() as tmp:
+            transport = _StubTransport([{"unexpected": True}])
+            client = HttpClient("t", retries=1, replay_dir=tmp, transport=transport,
+                                stats=RequestStats(), sleep=lambda _s: None)
+            url = "https://example.test/invalid"
+            record_path = client._record_path("k", url, Path(tmp))
+            record_path.parent.mkdir(parents=True)
+            record_path.write_text(json.dumps({
+                "source": "t", "kind": "k", "url": url, "status": 200,
+                "recorded_at": "2026-11-04T00:00:00", "body": {"errors": "expired"},
+            }), encoding="utf-8")
+            result = client.get_json(url, kind="k",
+                                     cache_validate=lambda payload: not payload.get("errors"))
+            self.assertEqual(result.error.kind, "parse")
+            self.assertTrue(result.from_replay)
+            self.assertEqual(transport.calls, 0)
+
     def test_record_then_replay_counts(self):
         from football_analyzer.infra.http import HttpClient, RequestStats
 
@@ -1436,6 +1911,8 @@ class AdapterReplayTest(unittest.TestCase):
             self.assertEqual(got, {"teams": [{"id": 1}]})
             self.assertEqual(fetcher.cache_hits, 1)
             self.assertEqual(fetcher.calls, 0)
+            cache_file.write_text("[]", encoding="utf-8")
+            self.assertIsNone(fetcher._read_cache(cache_file))
 
     def test_results_uses_infra_rate_limiter(self):
         import football_analyzer.results as results_module
@@ -1470,6 +1947,89 @@ class DegradeTest(unittest.TestCase):
             row = limited.http.stats.get("results", "window")
             self.assertEqual(row["statuses"].get("rate_limit"), 1)
             self.assertEqual(list(Path(tmp).rglob("*.json")), [])  # 不写伪造数据
+
+    def test_provider_budgets_are_independent(self):
+        from unittest import mock
+        from football_analyzer.config import (
+            API_FOOTBALL_DAILY_CAP, API_FOOTBALL_KEY_ENV, FOOTBALL_DATA_TOKEN_ENV,
+        )
+        env = {API_FOOTBALL_KEY_ENV: "api-test", FOOTBALL_DATA_TOKEN_ENV: "fd-test"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            fetcher = RealStatsFetcher()
+        fetcher.available = True
+        fetcher.api_daily_calls = API_FOOTBALL_DAILY_CAP
+        fetcher.daily_calls = 0
+        fetcher.calls = 0
+        fetcher._unav_leagues = {}
+        fetcher._unav_competitions = {}
+        fetcher._unav_teams = {}
+        match = make_match("周六900", 0.8)
+        alias = {"id": 1, "aliases": ["Test Team"]}
+        with mock.patch.object(fetcher.mapper, "league_meta",
+                               return_value={"football_data": "PL"}), \
+                mock.patch.object(fetcher.mapper, "resolve", return_value=alias), \
+                mock.patch.object(fetcher, "_cache_cover", return_value="none"), \
+                mock.patch.object(fetcher, "_index_cached", return_value=True):
+            fetcher.plan([match])
+        self.assertEqual(fetcher._plan[match.match_num], "network")
+        self.assertFalse(fetcher._should_degrade("football_data"))
+        self.assertTrue(fetcher._should_degrade("api_football"))
+
+    def test_exhausted_api_budget_does_not_consume_shared_plan(self):
+        from unittest import mock
+        from football_analyzer.config import (
+            API_FOOTBALL_DAILY_CAP, API_FOOTBALL_KEY_ENV,
+            FOOTBALL_DATA_TOKEN_ENV, REAL_STATS_DAILY_CALL_CAP,
+        )
+        env = {API_FOOTBALL_KEY_ENV: "api-test", FOOTBALL_DATA_TOKEN_ENV: "fd-test"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            fetcher = RealStatsFetcher()
+        fetcher.available = True
+        fetcher.api_daily_calls = API_FOOTBALL_DAILY_CAP
+        fetcher.daily_calls = REAL_STATS_DAILY_CALL_CAP - 5
+        fetcher.calls = 0
+        fetcher._unav_leagues = {}
+        fetcher._unav_competitions = {}
+        fetcher._unav_teams = {}
+        api_match = make_match("周六901", 0.8)
+        api_match.league = "日职"
+        fd_match = make_match("周六902", 0.7)
+        alias = {"id": 1, "aliases": ["Test Team"]}
+
+        def _meta(league):
+            return {"api_football": 1} if league == "日职" else {"football_data": "PL"}
+
+        with mock.patch.object(fetcher.mapper, "league_meta", side_effect=_meta), \
+                mock.patch.object(fetcher.mapper, "resolve", return_value=alias), \
+                mock.patch.object(fetcher, "_cache_cover", return_value="none"), \
+                mock.patch.object(fetcher, "_index_cached", return_value=False):
+            fetcher.plan([api_match, fd_match])
+        self.assertEqual(fetcher._plan[api_match.match_num], "skip")
+        self.assertEqual(fetcher._plan_reason[api_match.match_num],
+                         "API-Football 今日额度已满")
+        self.assertEqual(fetcher._plan[fd_match.match_num], "network")
+
+    def test_invalid_ledger_and_missing_gap_file_are_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = RealStatsFetcher()
+            ledger = Path(tmp) / "ledger.json"
+            fetcher._ledger_path = ledger
+            for payload in ([], None, {"calls": float("inf")}):
+                ledger.write_text(json.dumps(payload), encoding="utf-8")
+                self.assertEqual(fetcher._load_ledger(), 0)
+            ledger.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"),
+                                          "calls": 12, "api_football_calls": 3}),
+                              encoding="utf-8")
+            self.assertEqual(fetcher._load_ledger(), 12)
+            self.assertEqual(fetcher.api_daily_calls, 3)
+
+            fetcher._unavailable_path = Path(tmp) / "missing" / "gaps.json"
+            fetcher._raw_unavailable = {}
+            fetcher._unav_competitions = {}
+            fetcher._record_restricted("PL")
+            saved = json.loads(fetcher._unavailable_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["competition_restricted"][0]["competition"], "PL")
+            self.assertTrue(saved["competition_restricted"][0]["revisit_after"])
 
     def test_no_key_means_zero_requests(self):
         from unittest import mock

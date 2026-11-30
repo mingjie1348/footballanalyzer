@@ -12,7 +12,7 @@ import json
 import os
 import time
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -26,10 +26,13 @@ from .config import (
     RESULTS_TOKEN_ENV,
 )
 from .infra import HttpClient, RateLimiter
+from .infra.storage import atomic_write_text
 from .data_fetchers.team_mapping import TeamMapper, normalize_name
+from .scoring import parse_score_payload, parse_score_text, valid_result
 from .snapshots import result_of, resolve_dir, snapshot_lock
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CHINA_TZ = timezone(timedelta(hours=8))
 
 REASON_TEXT = {
     "missing_identity": "缺少比赛日或对阵双方",
@@ -55,31 +58,8 @@ def log(message):
 
 
 def parse_score(score: Dict) -> Optional[Tuple[str, str]]:
-    """解析比分，返回 (h/d/a, "主:客")；优先 regularTime，其次 fullTime。
-
-    regularTime 是竞彩胜平负/比分的结算口径（90 分钟含伤停补时）。当数据源
-    标记 duration=EXTRA_TIME / PENALTY_SHOOTOUT 时，fullTime 已包含加时/点球，
-    绝不能当作常规时间；只有 regularTime 存在才结算，否则返回 None。
-    """
-    if not isinstance(score, dict):
-        return None
-    duration = str(score.get("duration") or "REGULAR").strip().upper()
-    keys = ("regularTime",) if duration in ("EXTRA_TIME", "PENALTY_SHOOTOUT") \
-        else ("regularTime", "fullTime")
-    for key in keys:
-        part = score.get(key)
-        if not isinstance(part, dict):
-            continue
-        home, away = part.get("home"), part.get("away")
-        if home is None or away is None:
-            continue
-        try:
-            home_goals, away_goals = int(home), int(away)
-        except (TypeError, ValueError):
-            continue
-        result = "h" if home_goals > away_goals else "d" if home_goals == away_goals else "a"
-        return result, f"{home_goals}:{away_goals}"
-    return None
+    """解析常规时间比分；加时/点球数据不能替代竞彩 90 分钟口径。"""
+    return parse_score_payload(score)
 
 
 def _team_names(team) -> set:
@@ -93,10 +73,25 @@ def _team_names(team) -> set:
     return names
 
 
+def _fixture_date(item: Dict) -> str:
+    raw = item.get("utcDate")
+    if not raw:
+        return ""
+    try:
+        kickoff = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if kickoff.tzinfo is None:
+        kickoff = kickoff.replace(tzinfo=timezone.utc)
+    return kickoff.astimezone(CHINA_TZ).date().isoformat()
+
+
 def build_fixture_index(payload: Dict) -> List[Dict]:
     """把 football-data 返回的赛程转成可匹配索引（每场保留双方规范化队名）"""
     entries = []
-    matches = (payload or {}).get("matches")
+    if not isinstance(payload, dict):
+        return entries
+    matches = payload.get("matches")
     if not isinstance(matches, list):
         return entries
     for item in matches:
@@ -106,12 +101,14 @@ def build_fixture_index(payload: Dict) -> List[Dict]:
         away = _team_names(item.get("awayTeam"))
         if not home or not away:
             continue
-        entries.append({"home": home, "away": away, "item": item})
+        entries.append({"home": home, "away": away, "item": item,
+                        "date": _fixture_date(item)})
     return entries
 
 
 def match_fixture(entries: List[Dict], home_aliases: List[str],
-                  away_aliases: List[str]) -> Tuple[Optional[Dict], str]:
+                  away_aliases: List[str], date_text: Optional[str] = None
+                  ) -> Tuple[Optional[Dict], str]:
     """按规范化队名匹配对阵；返回 (entry, same/reversed/not_found/ambiguous)。
 
     只有唯一命中才返回 entry；同对阵多条或主客颠倒都不猜，交给调用方留空。
@@ -122,6 +119,8 @@ def match_fixture(entries: List[Dict], home_aliases: List[str],
         return None, "not_found"
     same, reversed_ = [], []
     for entry in entries:
+        if date_text and entry.get("date") != date_text:
+            continue
         if entry["home"] & home_norms and entry["away"] & away_norms:
             same.append(entry)
         elif entry["home"] & away_norms and entry["away"] & home_norms:
@@ -156,10 +155,26 @@ def success(result: str, score: str) -> Dict[str, str]:
 
 
 def apply_result_fields(record: Dict, outcome: Dict[str, str]) -> Dict:
-    """把回填结果写到记录副本；失败时确保不残留旧赛果"""
+    """应用权威赛果；查询失败只更新原因，不覆盖已有赛果。"""
     updated = dict(record)
-    for key in ("result", "score", "result_source", "result_updated_at", "result_note"):
-        updated[key] = str(outcome.get(key, "") or "")
+    result = str(outcome.get("result") or "").strip().lower()
+    parsed = parse_score_text(outcome.get("score"))
+    if valid_result(result) and parsed is not None and parsed[0] == result:
+        values = {
+            "result": result,
+            "score": parsed[1],
+            "result_source": str(outcome.get("result_source") or "").strip(),
+            "result_updated_at": str(outcome.get("result_updated_at") or "").strip(),
+            "result_note": str(outcome.get("result_note") or "").strip(),
+        }
+        if values["result_source"] == RESULTS_SOURCE_NAME and values["result_updated_at"]:
+            candidate = dict(updated)
+            candidate.update(values)
+            if result_of(candidate)[0] == result:
+                return candidate
+    for key in ("result", "score", "result_source", "result_updated_at"):
+        updated.setdefault(key, "")
+    updated["result_note"] = str(outcome.get("result_note") or "invalid_score")
     return updated
 
 
@@ -316,7 +331,7 @@ class ResultsFetcher:
 
     def _evaluate_fixture(self, date_text: str, league: str,
                           home_team: str, away_team: str) -> Dict[str, str]:
-        if not date_text or not league or not home_team or not away_team:
+        if not self._valid_date(date_text) or not league or not home_team or not away_team:
             return failure("missing_identity")
         if date_text > self._today():
             return failure("match_not_played")
@@ -341,7 +356,8 @@ class ResultsFetcher:
         if entries is None:
             return failure("source_forbidden" if self.forbidden else "source_unavailable")
 
-        entry, status = match_fixture(entries, home_alias["aliases"], away_alias["aliases"])
+        entry, status = match_fixture(entries, home_alias["aliases"], away_alias["aliases"],
+                                      date_text=date_text)
         if status == "ambiguous":
             return failure("ambiguous_fixture")
         if status == "reversed":
@@ -400,6 +416,7 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
         "files": 0, "records": 0,
         "already_filled_records": 0,
         "filled_records": 0, "unfilled_records": 0,
+        "corrected_records": 0, "preserved_records": 0,
         "unique_fixtures": 0, "filled_fixtures": 0,
         "reasons": {}, "reason_fixtures": {},
         "written_files": 0,
@@ -424,6 +441,8 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
                     try:
                         record = json.loads(text)
                     except ValueError:
+                        continue
+                    if not isinstance(record, dict):
                         continue
                     if date_from and str(record.get("match_date") or "") < date_from:
                         continue
@@ -472,6 +491,8 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
                 record = json.loads(text)
             except ValueError:
                 continue
+            if not isinstance(record, dict):
+                continue
             date_text = str(record.get("match_date") or "")
             if date_from and date_text < date_from:
                 continue
@@ -511,6 +532,9 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
                 except ValueError:
                     output_lines.append(raw)
                     continue
+                if not isinstance(record, dict):
+                    output_lines.append(raw)
+                    continue
                 stats["records"] += 1
                 date_text = str(record.get("match_date") or "")
                 if date_from and date_text < date_from:
@@ -521,7 +545,7 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
                     continue
 
                 key = _fixture_key(record)
-                result, _ = result_of(record)
+                result, old_score = result_of(record)
                 if result and not force:
                     scoped_keys.add(key)
                     filled_keys.add(key)
@@ -540,12 +564,19 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
 
                 scoped_keys.add(key)
                 updated = apply_result_fields(record, outcome)
-                if outcome.get("result"):
+                applied_result, applied_score = result_of(updated)
+                expected_result = str(outcome.get("result") or "").strip().lower()
+                if expected_result and applied_result == expected_result:
                     stats["filled_records"] += 1
                     filled_keys.add(key)
+                    if record.get("result") and (result, old_score) != (applied_result, applied_score):
+                        stats["corrected_records"] += 1
                 else:
-                    stats["unfilled_records"] += 1
-                    reason = outcome.get("result_note", "") or "unknown"
+                    if result:
+                        stats["preserved_records"] += 1
+                    else:
+                        stats["unfilled_records"] += 1
+                    reason = updated.get("result_note", "") or "unknown"
                     stats["reasons"][reason] = stats["reasons"].get(reason, 0) + 1
                     reason_keys[key] = reason
 
@@ -556,19 +587,11 @@ def backfill_directory(snapshot_dir: Optional[str] = None,
                     output_lines.append(raw)
 
             if changed and not dry_run:
-                tmp_path = path.with_name(path.name + ".tmp")
                 try:
-                    with open(tmp_path, "w", encoding="utf-8") as handle:
-                        handle.writelines(output_lines)
-                    os.replace(tmp_path, path)
+                    atomic_write_text(path, "".join(output_lines))
                     stats["written_files"] += 1
                 except OSError as exc:
                     log(f"[WARN] 快照写入失败 {path.name}: {exc}")
-                    try:
-                        if tmp_path.exists():
-                            tmp_path.unlink()
-                    except OSError:
-                        pass
 
     stats["requests"] = fetcher.requests
     stats["cache_hits"] = fetcher.cache_hits
@@ -590,7 +613,9 @@ def summarize(stats: Dict) -> List[str]:
         f"已回填记录 {stats.get('filled_records', 0)} 条"
         f"（唯一场次 {stats.get('filled_fixtures', 0)} 场），"
         f"原本已回填 {stats.get('already_filled_records', 0)} 条，"
-        f"未回填记录 {stats.get('unfilled_records', 0)} 条",
+        f"未回填记录 {stats.get('unfilled_records', 0)} 条，"
+        f"失败保留旧赛果 {stats.get('preserved_records', 0)} 条，"
+        f"修正旧赛果 {stats.get('corrected_records', 0)} 条",
         f"赛果源请求 {stats.get('requests', 0)} 次，缓存命中 {stats.get('cache_hits', 0)} 次，"
         f"网络失败 {stats.get('network_errors', 0)} 次",
     ]

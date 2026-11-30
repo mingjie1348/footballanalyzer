@@ -13,6 +13,7 @@ CORE_ENGINE_FILES = (
     "football_analyzer/analyzers/match_analyzer.py",
     "football_analyzer/analyzers/strategy.py",
     "football_analyzer/score_picks.py",
+    "football_analyzer/mixed_parlay.py",
 )
 
 
