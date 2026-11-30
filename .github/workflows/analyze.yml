@@ -1,0 +1,134 @@
+name: Live analysis and deploy
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Analysis budget in CNY"
+        required: false
+        default: "100"
+        type: string
+      deploy_pages:
+        description: "Deploy the generated report to GitHub Pages"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: football-analyzer-live
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONUNBUFFERED: "1"
+  TZ: Asia/Shanghai
+
+jobs:
+  analyze:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      FA_WEIGHT_PROFILE: ${{ vars.FA_WEIGHT_PROFILE || 'converged' }}
+      FA_ADAPTER_STATS: "1"
+      BUDGET: ${{ inputs.budget || '100' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify offline checks
+        run: |
+          python -m unittest discover -s tests -v
+          python scripts/check_real_stats_fixtures.py
+      - name: Restore rolling state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/real_stats
+            cache/results
+            snapshots
+            data/team_aliases_learned.json
+          key: football-analyzer-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            football-analyzer-state-
+      - name: Run live analysis
+        run: python -X utf8 -u -m football_analyzer.main --budget "$BUDGET" --no-open --output-dir reports
+      - name: Prepare Pages site
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          reports = sorted(
+              Path("reports").glob("*.html"),
+              key=lambda path: path.stat().st_mtime,
+              reverse=True,
+          )
+          if not reports:
+              raise SystemExit("No HTML report was generated")
+          site = Path("site")
+          site.mkdir(parents=True, exist_ok=True)
+          shutil.copy2(reports[0], site / "index.html")
+          PY
+      - name: Upload report artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: football-report-${{ github.run_id }}
+          path: reports/*.html
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload state archive
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: football-state-${{ github.run_id }}
+          path: |
+            cache/real_stats
+            cache/results
+            snapshots
+            data/team_aliases_learned.json
+            data/unavailable_sources.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Upload Pages artifact
+        if: ${{ inputs.deploy_pages || vars.ENABLE_PAGES == 'true' }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - name: Save rolling state
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            cache/real_stats
+            cache/results
+            snapshots
+            data/team_aliases_learned.json
+          key: football-analyzer-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+  deploy:
+    if: ${{ needs.analyze.result == 'success' && (inputs.deploy_pages || vars.ENABLE_PAGES == 'true') }}
+    needs: analyze
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
